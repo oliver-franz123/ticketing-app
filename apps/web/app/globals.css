@@ -630,6 +630,8 @@ a.tarjeta-evento:focus-visible {
   align-items: flex-end;
   padding: var(--e-4);
   background-color: var(--c-gris-boton);
+  background-size: cover;
+  background-position: center;
   border-radius: 0;
 }
 
