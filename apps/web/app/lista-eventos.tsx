@@ -12,6 +12,8 @@ export type EventoListado = {
   inicio: string;
   recinto: { id: string; nombre: string };
   ciudad: { slug: string; nombre: string };
+  // null = el organizador no subió fotos.
+  portada: string | null;
 };
 
 // Eventos PUBLICADOS de una ciudad (RF-10). Lo usan el inicio y el validador.

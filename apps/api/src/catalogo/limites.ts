@@ -9,6 +9,9 @@ export const MAX_COLUMNAS = 200;
 export const MAX_ASIENTOS_POR_EVENTO = 15_000;
 export const MAX_ZONAS = 10;
 
+// Portada + 8 fotos. Cuida la cuota gratuita de Cloudinary (ADR-0019).
+export const MAX_IMAGENES = 9;
+
 // Bs 100.000 en centavos (ADR-0010). Muy por debajo de Number.MAX_SAFE_INTEGER,
 // así el monto viaja como número en el JSON sin perder precisión.
 export const MAX_PRECIO_CENTAVOS = 10_000_000;

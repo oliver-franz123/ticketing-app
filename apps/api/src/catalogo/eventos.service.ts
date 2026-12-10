@@ -8,6 +8,7 @@ import type { CrearEventoDto } from './dto/crear-evento.dto';
 import type { ListarEventosQuery } from './dto/listar-eventos.query';
 import type { PaginacionQuery } from './dto/paginacion.query';
 import { EstadoEvento, ESTADOS_PUBLICOS } from './estados-evento';
+import { ImagenesService } from './imagenes/imagenes.service';
 import { resolverOrganizador } from './resolver-organizador';
 
 @Injectable()
@@ -15,6 +16,7 @@ export class EventosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventario: InventarioService,
+    private readonly imagenes: ImagenesService,
   ) {}
 
   // Evento + zonas + grillas en UNA transacción: si la grilla falla, no queda
@@ -40,6 +42,7 @@ export class EventosService {
           organizadorId,
           recintoId: datos.recintoId,
           titulo: datos.titulo,
+          descripcion: datos.descripcion || null,
           inicio: new Date(datos.inicio),
           ventaInicio: new Date(datos.ventaInicio),
           estado: EstadoEvento.BORRADOR,
@@ -116,12 +119,18 @@ export class EventosService {
           ventaInicio: true,
           estado: true,
           recinto: { select: { id: true, nombre: true, ciudad: { select: { slug: true, nombre: true } } } },
+          imagenes: { orderBy: { orden: 'asc' }, take: 1 },
         },
       }),
       this.prisma.evento.count({ where }),
     ]);
 
-    const items = eventos.map(({ recinto: { ciudad: c, ...recinto }, ...evento }) => ({ ...evento, recinto, ciudad: c }));
+    const items = eventos.map(({ recinto: { ciudad: c, ...recinto }, imagenes, ...evento }) => ({
+      ...evento,
+      recinto,
+      ciudad: c,
+      portada: this.portada(imagenes),
+    }));
     return { items, pagina, porPagina, total };
   }
 
@@ -144,6 +153,7 @@ export class EventosService {
           ventaInicio: true,
           estado: true,
           recinto: { select: { id: true, nombre: true, ciudad: { select: { slug: true, nombre: true } } } },
+          imagenes: { orderBy: { orden: 'asc' }, take: 1 },
         },
       }),
       this.prisma.evento.count({ where }),
@@ -154,13 +164,48 @@ export class EventosService {
       eventoId,
       { ...r, recaudacionCentavos: aNumero(recaudacionCentavos) },
     ]));
-    const items = eventos.map(({ recinto: { ciudad, ...recinto }, ...evento }) => ({
+    const items = eventos.map(({ recinto: { ciudad, ...recinto }, imagenes, ...evento }) => ({
       ...evento,
       recinto,
       ciudad,
+      portada: this.portada(imagenes),
       ventas: porEvento.get(evento.id) ?? { total: 0, vendidos: 0, reservados: 0, libres: 0, recaudacionCentavos: 0 },
     }));
     return { items, pagina, porPagina, total };
+  }
+
+  // RF-11: todo lo que se ve antes de elegir asientos. Un BORRADOR da el mismo
+  // 404 que un id inexistente, igual que el mapa.
+  async detalle(id: string) {
+    const evento = await this.prisma.evento.findFirst({
+      where: { id, estado: { in: [...ESTADOS_PUBLICOS] } },
+      select: {
+        id: true,
+        titulo: true,
+        descripcion: true,
+        inicio: true,
+        ventaInicio: true,
+        estado: true,
+        recinto: {
+          select: { id: true, nombre: true, direccion: true, ciudad: { select: { slug: true, nombre: true } } },
+        },
+        zonas: { select: { id: true, nombre: true, precioCentavos: true, moneda: true }, orderBy: { precioCentavos: 'desc' } },
+        imagenes: { orderBy: { orden: 'asc' } },
+      },
+    });
+    if (!evento) throw new NotFoundException('Evento no encontrado');
+    const { recinto: { ciudad, ...recinto }, zonas, imagenes, ...datos } = evento;
+    return {
+      ...datos,
+      recinto,
+      ciudad,
+      zonas: zonas.map((z) => ({ ...z, precioCentavos: aNumero(z.precioCentavos) })),
+      imagenes: this.imagenes.publicas(imagenes),
+    };
+  }
+
+  private portada(imagenes: { id: string; publicId: string; version: bigint }[]): string | null {
+    return this.imagenes.publicas(imagenes)[0]?.miniatura ?? null;
   }
 
   // Mapa público. Un BORRADOR da el mismo 404 que un id inexistente: no se

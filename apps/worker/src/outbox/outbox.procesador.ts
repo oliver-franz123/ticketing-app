@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EmitirEntradas } from '../entradas/emitir-entradas';
+import { EliminarImagen } from '../imagenes/eliminar-imagen';
 import { RegistrarReembolso } from '../reembolsos/registrar-reembolso';
 import { type FilaOutbox, OutboxRepositorio, type TipoOutbox } from './outbox.repositorio';
 
@@ -26,6 +27,7 @@ export class ProcesadorOutbox implements OnModuleInit, OnModuleDestroy {
     private readonly repo: OutboxRepositorio,
     private readonly emitir: EmitirEntradas,
     private readonly reembolso: RegistrarReembolso,
+    private readonly eliminarImagen: EliminarImagen,
     private readonly config: ConfigService,
   ) {}
 
@@ -66,17 +68,20 @@ export class ProcesadorOutbox implements OnModuleInit, OnModuleDestroy {
   private async procesar(fila: FilaOutbox): Promise<ResultadoFila> {
     const { id, tipo } = fila;
     try {
-      switch (tipo) {
+      switch (fila.tipo) {
         case 'ENTRADAS_EMITIDAS':
           await this.emitir.ejecutar(fila.payload.ordenId);
           break;
         case 'REEMBOLSO_REQUERIDO':
           await this.reembolso.ejecutar(fila.payload.ordenId);
           break;
+        case 'IMAGEN_ELIMINADA':
+          await this.eliminarImagen.ejecutar(fila.payload.publicId);
+          break;
         default:
           // El CHECK de outbox.tipo no deja llegar aquí; si se agrega un tipo,
           // TypeScript obliga a darle un handler.
-          throw new Error(`tipo de outbox sin handler: ${tipo satisfies never}`);
+          throw new Error(`tipo de outbox sin handler: ${(fila satisfies never as FilaOutbox).tipo}`);
       }
       await this.repo.marcarProcesado(id);
       return { id, tipo, ok: true };

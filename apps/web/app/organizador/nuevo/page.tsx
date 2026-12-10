@@ -27,6 +27,7 @@ export default function NuevoEvento() {
 function Formulario({ sesion }: { sesion: Sesion }) {
   const router = useRouter();
   const [titulo, setTitulo] = useState('');
+  const [descripcion, setDescripcion] = useState('');
   const [inicio, setInicio] = useState('');
   const [ventaInicio, setVentaInicio] = useState(() => aHoraBolivia(new Date()));
   const [ciudad, setCiudad] = useState('cochabamba');
@@ -110,11 +111,12 @@ function Formulario({ sesion }: { sesion: Sesion }) {
         setRecintos((prev) => [...(prev ?? []), creado]);
         setRecintoId(creado.id);
       }
-      await api('/eventos', {
+      const { id } = await api<{ id: string }>('/eventos', {
         metodo: 'POST',
         token: sesion.token,
         body: {
           titulo,
+          descripcion,
           recintoId: recinto,
           inicio: deHoraBolivia(inicio),
           ventaInicio: deHoraBolivia(ventaInicio),
@@ -126,7 +128,8 @@ function Formulario({ sesion }: { sesion: Sesion }) {
           })),
         },
       });
-      router.push('/organizador');
+      // El permiso de subida necesita que el evento exista: las fotos van después.
+      router.push(`/organizador/${id}/imagenes`);
     } catch (err) {
       setError(err instanceof ErrorApi ? err.message : 'No se pudo crear el evento');
       setEnviando(false);
@@ -140,7 +143,7 @@ function Formulario({ sesion }: { sesion: Sesion }) {
         Volver a mis eventos
       </Link>
       <h1>Crear evento</h1>
-      <p className="suave">Se guarda como borrador. Revísalo y publícalo cuando esté listo.</p>
+      <p className="suave">Se guarda como borrador. Después agregas las fotos y lo publicas cuando esté listo.</p>
 
       <form className="pila" onSubmit={enviar}>
         <fieldset className="tarjeta pila-campos">
@@ -148,6 +151,16 @@ function Formulario({ sesion }: { sesion: Sesion }) {
           <label>
             Título
             <input value={titulo} onChange={(e) => setTitulo(e.target.value)} required maxLength={200} />
+          </label>
+          <label>
+            Descripción (opcional)
+            <textarea
+              className="texto"
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
+              placeholder="Qué van a ver, quiénes se presentan, desde qué edad se puede entrar…"
+              maxLength={3000}
+            />
           </label>
           <div className="campos-dos">
             <label>
@@ -284,7 +297,7 @@ function Formulario({ sesion }: { sesion: Sesion }) {
           </p>
         )}
         <button className="boton ancho grande" disabled={enviando || !recintoId}>
-          {enviando ? 'Guardando…' : 'Guardar borrador'}
+          {enviando ? 'Guardando…' : 'Guardar y agregar fotos'}
         </button>
       </form>
     </div>

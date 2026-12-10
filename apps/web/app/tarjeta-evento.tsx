@@ -4,9 +4,9 @@ import { portadaDe } from '../lib/portada';
 import { IconoCalendario, IconoUbicacion } from './iconos';
 import type { EventoListado } from './lista-eventos';
 
-// La cabecera es una portada de muestra (lib/portada.ts) bajo un velo oscuro
-// para que el título blanco se lea; debajo queda un degradado derivado del
-// título como respaldo si la imagen no carga. Son tonos generados, no de la
+// La cabecera es la foto del organizador bajo un velo oscuro para que el título
+// blanco se lea. Debajo quedan, como respaldo si no subió fotos o no cargan, una
+// portada de muestra (lib/portada.ts) y un degradado derivado del título. Son tonos generados, no de la
 // paleta: con luminosidad 26 % el blanco da ≥ 5,18 en cualquier tono (el peor
 // es el amarillo, 60°).
 function degradado(titulo: string) {
@@ -20,7 +20,7 @@ export function TarjetaEvento({ evento }: { evento: EventoListado }) {
   return (
     <Link href={`/eventos/${evento.id}`} className="tarjeta-evento">
       <div className="tarjeta-evento-imagen" style={{
-          backgroundImage: `linear-gradient(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.65)), url(${portadaDe(evento.titulo)}), ${degradado(evento.titulo)}`,
+          backgroundImage: `linear-gradient(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.65)), ${evento.portada ? `url(${evento.portada}), ` : ''}url(${portadaDe(evento.titulo)}), ${degradado(evento.titulo)}`,
         }} aria-hidden="true">
         <span>{evento.titulo}</span>
       </div>

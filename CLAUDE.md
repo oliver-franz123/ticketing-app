@@ -64,6 +64,7 @@ Scrum adaptado con **sprints semanales**. **TDD** en concurrencia e idempotencia
 - Auth propia (registro, login, JWT con rol, guards globales `@Publico`/`@Roles`).
 - Catálogo: `POST /eventos` (1 a 10 zonas, grilla en una transacción), publicar, `GET /eventos?ciudad=`, mapa REST `GET /eventos/:id/asientos`.
 - Panel del organizador en `/organizador`: `POST /auth/organizador` (autoservicio, ADR-0018), `POST /recintos`, `GET /eventos/mios` con ventas.
+- Fotos del evento en Cloudinary (ADR-0019): subida directa firmada, `evento_imagenes` (la primera es la portada), borrado por el outbox (`IMAGEN_ELIMINADA`). `CLOUDINARY_URL` es opcional. Detalle en `/eventos/[id]`, mapa en `/eventos/[id]/asientos`.
 - Reserva atómica `POST /ordenes` con `Idempotency-Key` (C-01..C-04, C-06..C-08, RN-09).
 - Pago con el **simulador** + webhook firmado e idempotente (`UNIQUE(proveedor, evento_externo_id)`), modos OK/RECHAZO/DUPLICAR/DEMORA/DESORDEN.
 - Worker: lee el outbox (`FOR UPDATE SKIP LOCKED` + lease) → QR Ed25519 + PDF + email (Mailpit en local).

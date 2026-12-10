@@ -123,6 +123,7 @@ En `apps/api/test/eventos.e2e-spec.ts` (Postgres real). Las fechas de los tests 
 | E-14 | Evento con dos zonas / dos zonas que juntas pasan de 15.000 asientos | 201, las filas siguen de una zona a la otra y cada una tiene su precio / 400 |
 | R-01..R-03 | `POST /recintos`: permisos, nombre repetido en la ciudad, ciudad inexistente | 401 y 403 / 409 / 400 |
 | P-01..P-04 | `GET /eventos/mios`: permisos, cada organizador ve solo lo suyo, el ADMIN ve todo. Recaudación con el precio congelado y reserva vencida contada como libre | Ver el test |
+| I-01..I-10 | Imágenes (`imagenes.e2e-spec.ts`): permisos, firma falsa o de otro evento, registro repetido, **12 registros a la vez → exactamente 9**, ordenar, borrar por el outbox, no frenar una venta en curso y API sin `CLOUDINARY_URL` | Ver el test |
 | — | `POST /auth/organizador` (en `auth.e2e-spec.ts`): COMPRADOR → ORGANIZADOR, repetir, VALIDADOR o ADMIN con token viejo | 200 / 200 / 403 sin cambiar el rol |
 
 ### 2.9 Reservas (semana 3)

@@ -42,6 +42,13 @@ export class EventosController {
     return this.eventos.publicar(usuario, id);
   }
 
+  // Detalle (RF-11). Va después de 'mios' para que no lo tape.
+  @Publico()
+  @Get(':id')
+  detalle(@Param('id', ParseUUIDPipe) id: string) {
+    return this.eventos.detalle(id);
+  }
+
   // Snapshot del mapa (doc 05). Sin tiempo real todavía: llega con el WebSocket.
   @Publico()
   @Get(':id/asientos')

@@ -161,11 +161,16 @@ function TarjetaMia({ evento, token, alPublicar }: { evento: EventoMio; token: s
           {error}
         </p>
       )}
-      {evento.estado === 'PUBLICADO' && (
-        <Link href={`/eventos/${evento.id}`} className="enlace-acento">
-          Ver el mapa de asientos
+      <div className="acciones">
+        <Link href={`/organizador/${evento.id}/imagenes`} className="enlace-acento">
+          Fotos
         </Link>
-      )}
+        {evento.estado === 'PUBLICADO' && (
+          <Link href={`/eventos/${evento.id}`} className="enlace-acento">
+            Ver la página del evento
+          </Link>
+        )}
+      </div>
       {evento.estado === 'BORRADOR' && !confirmando && (
         <button className="boton" onClick={() => setConfirmando(true)}>
           Publicar

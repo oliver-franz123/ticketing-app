@@ -279,7 +279,7 @@ describe('Eventos y mapa de asientos', () => {
     it('L-05: forma de cada item, con fechas en UTC (Z)', async () => {
       const res = await listar({ ciudad: fx.ciudadA.slug }).expect(200);
       const item = res.body.items[0];
-      expect(Object.keys(item).sort()).toEqual(['ciudad', 'estado', 'id', 'inicio', 'recinto', 'titulo', 'ventaInicio']);
+      expect(Object.keys(item).sort()).toEqual(['ciudad', 'estado', 'id', 'inicio', 'portada', 'recinto', 'titulo', 'ventaInicio']);
       expect(item.inicio).toMatch(/Z$/);
       expect(item.ventaInicio).toMatch(/Z$/);
       expect(item.recinto).toEqual({ id: fx.recintoA.id, nombre: fx.recintoA.nombre });

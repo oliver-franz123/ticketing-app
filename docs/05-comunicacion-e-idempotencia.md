@@ -30,7 +30,11 @@
 | `POST /auth/registro` · `POST /auth/login` | público | 201 / 200 `{token}` · 400 (validación) · 409 en el registro · 401 en el login |
 | `GET /ciudades` | público | 200 |
 | `GET /eventos?ciudad=cochabamba&estado=PUBLICADO&pagina=1&porPagina=20` | público | 200 `{items, pagina, porPagina, total}` (cache 30 s). `estado` admite PUBLICADO (por defecto), FINALIZADO o CANCELADO; BORRADOR → 400 |
-| `GET /eventos/:id` | público | 200 |
+| `GET /eventos/:id` | público | 200 `{id, titulo, descripcion, inicio, ventaInicio, estado, recinto, ciudad, zonas, imagenes: [{id, miniatura, grande}]}` · 404 si no existe **o es BORRADOR** |
+| `GET /eventos/:id/imagenes` · `PUT /eventos/:id/imagenes/orden` `{ids}` | organizador (dueño) o admin | 200 `{titulo, maximo, items}` · 404 si es ajeno · 409 si la lista no coincide con la guardada |
+| `POST /eventos/:id/imagenes/permiso` | organizador (dueño) o admin | 200 `{imagenId, url, campos}` para subir directo a Cloudinary · 409 con 9 imágenes · 503 sin `CLOUDINARY_URL` |
+| `POST /eventos/:id/imagenes` `{imagenId, version, firma}` | organizador (dueño) o admin | 201; repetirla no duplica · 400 si la firma no es de Cloudinary para esa imagen · 409 con 9 imágenes |
+| `DELETE /eventos/:id/imagenes/:imagenId` | organizador (dueño) o admin | 204 y encola `IMAGEN_ELIMINADA` en el outbox · 404 |
 | `GET /eventos/:id/asientos` | público | 200 `{eventoId, version, zonas:[...], asientos:[...]}` (snapshot) · 404 si no existe **o es BORRADOR** (mismo mensaje) |
 | `GET /eventos/:id/asientos?desdeVersion=812` | público | 200 `{version, cambios:[...]}` (delta para polling) |
 | `POST /ordenes` `{eventoId, asientoIds, nit?, razonSocial?}` + `Idempotency-Key` (UUID, obligatorio) | comprador | 201 `{ordenId, eventoId, estado, asientoIds, totalCentavos, moneda, expiresAt}` (también en el reintento con la misma clave) · 400 (DTO, 1 a 6 asientos sin repetir, header ausente o inválido) · 404 (evento inexistente **o BORRADOR**) · **409** con `codigo`: `ASIENTOS_NO_DISPONIBLES` + `{noDisponibles}` (qué asientos, nunca de quién), `ORDEN_PENDIENTE_EXISTENTE` (RN-04), `EVENTO_NO_DISPONIBLE`, `VENTA_NO_ABIERTA`, `VENTA_CERRADA` (RN-09) · 422 `IDEMPOTENCY_KEY_REUTILIZADA` · 429 |

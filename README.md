@@ -37,6 +37,8 @@ npm run claves:qr -w @entradas/worker   # → pegar las dos líneas QR_SIGNING_P
 > Cada variable tiene que aparecer **una sola vez** en `.env`. Las semillas no cambian la contraseña de un usuario que ya existe: si cambias `SEED_PASSWORD` después de sembrar, empieza con la base vacía (ver *Problemas comunes*).
 
 > Si tu `.env` es anterior a YaKache, agrega `WEB_PUBLIC_URL=http://localhost:3001`: el simulador de pagos la usa para el enlace **Volver a YaKache** (sin ella, el enlace no aparece).
+> 
+> Para subir fotos de eventos, agrega `CLOUDINARY_URL` (la da Cloudinary en *Settings → API Keys*; la cuenta gratuita no pide tarjeta). Es opcional: sin ella todo lo demás funciona (ADR-0019).
 
 ```bash
 # 3. Infraestructura: Postgres 16, Redis 7 y Mailpit
@@ -108,7 +110,7 @@ Opciones: `--n 100`, `--recinto-id <uuid>`, `--email-organizador`, `--password`.
 
 ### Escena 2: webhook duplicado ×5 → una sola entrada
 
-1. En <http://localhost:3001>, registrarse como comprador, entrar al evento "Carrera …" de la escena 1 (o a cualquier otro), elegir un asiento libre y **Reservar**.
+1. En <http://localhost:3001>, registrarse como comprador, entrar al evento "Carrera …" de la escena 1 (o a cualquier otro), tocar **Elegir asientos**, elegir un asiento libre y **Reservar**.
 2. En la página de la orden (cuenta regresiva de 5 minutos), **Pagar** abre el simulador de pagos.
 3. Abrir **Opciones de la demo**, elegir **Aviso repetido** (modo `DUPLICAR`) con 5 copias y tocar **Pagar Bs X**. Volver con **Volver a YaKache** (o el botón Atrás): la orden pasa a **PAGADA** sola (polling cada 3 s).
 4. En el log de la API se ven 5 webhooks con el mismo `evento_externo_id`: uno `PAGADA` y cuatro `DUPLICADO`.

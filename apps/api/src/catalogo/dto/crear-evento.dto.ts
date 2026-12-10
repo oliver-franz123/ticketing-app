@@ -55,6 +55,13 @@ export class CrearEventoDto {
   @MaxLength(200)
   titulo!: string;
 
+  // Texto plano: la web lo muestra como texto, nunca como HTML.
+  @IsOptional()
+  @Transform(recortar)
+  @IsString()
+  @MaxLength(3000)
+  descripcion?: string;
+
   @IsUUID()
   recintoId!: string;
 

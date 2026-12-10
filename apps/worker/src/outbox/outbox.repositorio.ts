@@ -1,16 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
-export type TipoOutbox = 'ENTRADAS_EMITIDAS' | 'REEMBOLSO_REQUERIDO';
+// Solo IDs en el payload (doc 09 §7).
+type Mensaje =
+  | { tipo: 'ENTRADAS_EMITIDAS' | 'REEMBOLSO_REQUERIDO'; payload: { ordenId: string } }
+  | { tipo: 'IMAGEN_ELIMINADA'; payload: { publicId: string } };
+export type TipoOutbox = Mensaje['tipo'];
 
-export interface FilaOutbox {
+export type FilaOutbox = Mensaje & {
   id: bigint;
-  tipo: TipoOutbox;
-  // Solo IDs (doc 09 §7).
-  payload: { ordenId: string };
   // Ya contando este reclamo.
   intentos: number;
-}
+};
 
 // Lease: más largo que el peor caso de una fila (PDF + SMTP con timeout de
 // 30 s, ver CorreoService). Si el Worker muere, la fila vuelve a estar

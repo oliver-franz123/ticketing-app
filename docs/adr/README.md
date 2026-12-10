@@ -25,5 +25,6 @@ Cada ADR documenta **una** decisión: el contexto, las opciones, la decisión to
 | [0016](0016-indices-parciales-prisma-preview.md) | Índices parciales con la preview `partialIndexes` de Prisma | Aceptado |
 | [0017](0017-worker-consume-outbox-sin-bullmq.md) | El Worker consume el outbox con SKIP LOCKED + lease; BullMQ diferido | Aceptado |
 | [0018](0018-organizador-por-autoservicio.md) | Un COMPRADOR activa su cuenta de ORGANIZADOR por autoservicio | Aceptado |
+| [0019](0019-imagenes-en-cloudinary.md) | Imágenes de eventos en Cloudinary con subida directa firmada | Aceptado |
 
 Plantilla: [`plantilla.md`](plantilla.md)

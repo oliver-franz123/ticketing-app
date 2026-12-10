@@ -786,6 +786,7 @@ Ante una **partición de red** hay que elegir entre **Consistencia** y **Disponi
 - Auth propia: registro, login, JWT con rol, guards `@Publico` / `@Roles`.
 - Catálogo: crear evento con una o varias zonas en una transacción, publicar, listar por ciudad, mapa REST, recintos.
 - Panel del organizador (`/organizador`): activar la cuenta, crear y publicar eventos, y ver las ventas.
+- Fotos y descripción del evento: subida directa a Cloudinary con permiso firmado y borrado por el Worker (ADR-0019).
 - Reserva atómica `POST /ordenes` con `Idempotency-Key` y `GET /ordenes/:id`.
 - Pago con el simulador + webhook firmado e idempotente, con los modos OK, RECHAZO, DUPLICAR, DEMORA y DESORDEN.
 - Worker: outbox → QR Ed25519 + PDF + email.
