@@ -18,6 +18,11 @@ export function Barra() {
             Validar
           </Link>
         )}
+        {sesion !== undefined && sesion?.rol !== 'VALIDADOR' && (
+          <Link href="/organizador" className="enlace-barra">
+            {sesion?.rol === 'ORGANIZADOR' || sesion?.rol === 'ADMIN' ? 'Mis eventos' : 'Organizar'}
+          </Link>
+        )}
         {sesion === null && (
           <>
             <Link href="/login" className="enlace-barra">

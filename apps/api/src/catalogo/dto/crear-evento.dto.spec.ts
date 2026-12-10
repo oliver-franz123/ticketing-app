@@ -13,7 +13,7 @@ const valido = () => ({
   recintoId: '6f1c1a52-6a3b-4b8e-9a51-0c2d6c2b9e11',
   inicio: enDias(30),
   ventaInicio: enDias(1),
-  zona: { nombre: 'Platea', precioCentavos: 15050, filas: 5, columnas: 8 },
+  zonas: [{ nombre: 'Platea', precioCentavos: 15050, filas: 5, columnas: 8 }],
 });
 
 // Rutas de los campos con error, incluidos los anidados ("zona.filas").
@@ -24,7 +24,7 @@ const rutas = (errores: ValidationError[], prefijo = ''): string[] =>
   });
 
 const errores = async (cuerpo: object) => rutas(await validate(plainToInstance(CrearEventoDto, cuerpo)));
-const conZona = (zona: object) => ({ ...valido(), zona: { ...valido().zona, ...zona } });
+const conZona = (zona: object) => ({ ...valido(), zonas: [{ ...valido().zonas[0], ...zona }] });
 
 describe('CrearEventoDto', () => {
   it('un cuerpo válido no tiene errores', async () => {
@@ -42,13 +42,13 @@ describe('CrearEventoDto', () => {
     });
 
     it.each([
-      ['0 filas', { filas: 0 }, 'zona.filas'],
-      ['101 filas', { filas: 101 }, 'zona.filas'],
-      ['0 columnas', { columnas: 0 }, 'zona.columnas'],
-      ['201 columnas', { filas: 1, columnas: 201 }, 'zona.columnas'],
-      ['100 × 151 = 15.100 asientos', { filas: 100, columnas: 151 }, 'zona.columnas'],
-      ['filas decimal', { filas: 2.5 }, 'zona.filas'],
-      ['filas como texto', { filas: '10' }, 'zona.filas'],
+      ['0 filas', { filas: 0 }, 'zonas.0.filas'],
+      ['101 filas', { filas: 101 }, 'zonas.0.filas'],
+      ['0 columnas', { columnas: 0 }, 'zonas.0.columnas'],
+      ['201 columnas', { filas: 1, columnas: 201 }, 'zonas.0.columnas'],
+      ['100 × 151 = 15.100 asientos', { filas: 100, columnas: 151 }, 'zonas'],
+      ['filas decimal', { filas: 2.5 }, 'zonas.0.filas'],
+      ['filas como texto', { filas: '10' }, 'zonas.0.filas'],
     ])('%s → error', async (_caso, zona, campo) => {
       expect(await errores(conZona(zona))).toContain(campo);
     });
@@ -65,7 +65,7 @@ describe('CrearEventoDto', () => {
       ['mayor a Bs 100.000', 10_000_001],
       ['texto', '15050'],
     ])('%s → error', async (_caso, precioCentavos) => {
-      expect(await errores(conZona({ precioCentavos }))).toContain('zona.precioCentavos');
+      expect(await errores(conZona({ precioCentavos }))).toContain('zonas.0.precioCentavos');
     });
   });
 
@@ -87,7 +87,11 @@ describe('CrearEventoDto', () => {
     ['título vacío', { titulo: '   ' }, 'titulo'],
     ['recintoId no es uuid', { recintoId: '42' }, 'recintoId'],
     ['organizadorId no es uuid', { organizadorId: 'otro' }, 'organizadorId'],
-    ['sin zona', { zona: undefined }, 'zona'],
+    ['sin zonas', { zonas: undefined }, 'zonas'],
+    ['lista de zonas vacía', { zonas: [] }, 'zonas'],
+    ['zona null', { zonas: [null] }, 'zonas.0'],
+    ['más de 10 zonas', { zonas: Array.from({ length: 11 }, (_, i) => ({ ...valido().zonas[0], nombre: `Z${i}` })) }, 'zonas'],
+    ['nombres repetidos', { zonas: ['Platea', ' platea '].map((nombre) => ({ ...valido().zonas[0], nombre })) }, 'zonas'],
   ])('%s → error', async (_caso, cambio, campo) => {
     expect(await errores({ ...valido(), ...cambio })).toContain(campo);
   });

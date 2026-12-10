@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { aNumero } from './a-numero';
 import type { CrearEventoDto } from './dto/crear-evento.dto';
 import type { ListarEventosQuery } from './dto/listar-eventos.query';
+import type { PaginacionQuery } from './dto/paginacion.query';
 import { EstadoEvento, ESTADOS_PUBLICOS } from './estados-evento';
 import { resolverOrganizador } from './resolver-organizador';
 
@@ -16,12 +17,11 @@ export class EventosService {
     private readonly inventario: InventarioService,
   ) {}
 
-  // Evento + zona + grilla en UNA transacción: si la grilla falla, no queda
+  // Evento + zonas + grillas en UNA transacción: si la grilla falla, no queda
   // un evento sin asientos (ni asientos sin evento).
   async crear(usuario: UsuarioAutenticado, datos: CrearEventoDto) {
     // Antes de abrir la transacción: el 403 no necesita la BD.
     const { organizadorId, verificarRol } = resolverOrganizador(usuario, datos.organizadorId);
-    const { zona: z } = datos;
 
     return this.prisma.$transaction(async (tx) => {
       // id es la PK (único total): findUnique es correcto aquí (ADR-0016).
@@ -45,15 +45,23 @@ export class EventosService {
           estado: EstadoEvento.BORRADOR,
         },
       });
-      const zona = await tx.zona.create({
-        data: { eventoId: evento.id, nombre: z.nombre, precioCentavos: BigInt(z.precioCentavos) },
-      });
-      const totalAsientos = await this.inventario.generarGrilla(tx, {
-        eventoId: evento.id,
-        zonaId: zona.id,
-        filas: z.filas,
-        columnas: z.columnas,
-      });
+      const zonas = [];
+      let totalAsientos = 0;
+      let primeraFila = 1;
+      for (const z of datos.zonas) {
+        const zona = await tx.zona.create({
+          data: { eventoId: evento.id, nombre: z.nombre, precioCentavos: BigInt(z.precioCentavos) },
+        });
+        totalAsientos += await this.inventario.generarGrilla(tx, {
+          eventoId: evento.id,
+          zonaId: zona.id,
+          filas: z.filas,
+          columnas: z.columnas,
+          primeraFila,
+        });
+        primeraFila += z.filas;
+        zonas.push({ id: zona.id, nombre: zona.nombre, precioCentavos: aNumero(zona.precioCentavos), moneda: zona.moneda });
+      }
 
       return {
         id: evento.id,
@@ -63,7 +71,7 @@ export class EventosService {
         ventaInicio: evento.ventaInicio,
         organizadorId: evento.organizadorId,
         recintoId: evento.recintoId,
-        zona: { id: zona.id, nombre: zona.nombre, precioCentavos: aNumero(zona.precioCentavos), moneda: zona.moneda },
+        zonas,
         totalAsientos,
       };
     });
@@ -114,6 +122,44 @@ export class EventosService {
     ]);
 
     const items = eventos.map(({ recinto: { ciudad: c, ...recinto }, ...evento }) => ({ ...evento, recinto, ciudad: c }));
+    return { items, pagina, porPagina, total };
+  }
+
+  // Panel del organizador: sus eventos en cualquier estado, con el resumen de
+  // ventas (RF-24). El ADMIN ve los de todos, igual que puede publicarlos.
+  async listarMios(usuario: UsuarioAutenticado, { pagina, porPagina }: PaginacionQuery) {
+    const where = usuario.rol === Rol.ADMIN ? {} : { organizadorId: usuario.id };
+    const [eventos, total] = await this.prisma.$transaction([
+      this.prisma.evento.findMany({
+        where,
+        // Por estado, en orden alfabético: los BORRADOR quedan primero, que son
+        // los que esperan una acción.
+        orderBy: [{ estado: 'asc' }, { inicio: 'asc' }, { id: 'asc' }],
+        skip: (pagina - 1) * porPagina,
+        take: porPagina,
+        select: {
+          id: true,
+          titulo: true,
+          inicio: true,
+          ventaInicio: true,
+          estado: true,
+          recinto: { select: { id: true, nombre: true, ciudad: { select: { slug: true, nombre: true } } } },
+        },
+      }),
+      this.prisma.evento.count({ where }),
+    ]);
+
+    const resumenes = await this.inventario.resumenVentas(eventos.map((e) => e.id));
+    const porEvento = new Map(resumenes.map(({ eventoId, recaudacionCentavos, ...r }) => [
+      eventoId,
+      { ...r, recaudacionCentavos: aNumero(recaudacionCentavos) },
+    ]));
+    const items = eventos.map(({ recinto: { ciudad, ...recinto }, ...evento }) => ({
+      ...evento,
+      recinto,
+      ciudad,
+      ventas: porEvento.get(evento.id) ?? { total: 0, vendidos: 0, reservados: 0, libres: 0, recaudacionCentavos: 0 },
+    }));
     return { items, pagina, porPagina, total };
   }
 

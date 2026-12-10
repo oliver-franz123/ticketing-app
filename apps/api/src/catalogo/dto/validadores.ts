@@ -37,20 +37,26 @@ export function AntesDe(otra: string, opciones?: ValidationOptions) {
     });
 }
 
-// filas × columnas ≤ máximo. Va en `columnas`, que es el factor que se valida al final.
-export function ProductoMaximo(otra: string, maximo: number, opciones?: ValidationOptions) {
+// Suma de filas × columnas de todas las zonas ≤ máximo. Lo que no sea entero ya
+// tiene su propio error en ZonaDto.
+export function TotalAsientosMaximo(maximo: number, opciones?: ValidationOptions) {
   return (objeto: object, propiedad: string) =>
     registerDecorator({
-      name: 'productoMaximo',
+      name: 'totalAsientosMaximo',
       target: objeto.constructor,
       propertyName: propiedad,
-      constraints: [otra, maximo],
+      constraints: [maximo],
       options: opciones,
       validator: {
-        validate: (valor: unknown, args: ValidationArguments) => {
-          const factor = (args.object as Record<string, unknown>)[otra];
-          if (!Number.isInteger(valor) || !Number.isInteger(factor)) return true;
-          return (valor as number) * (factor as number) <= maximo;
+        validate: (valor: unknown) => {
+          if (!Array.isArray(valor)) return true;
+          const total = valor.reduce<number>((suma, zona: { filas?: unknown; columnas?: unknown } | null) => {
+            const { filas, columnas } = zona ?? {};
+            return Number.isInteger(filas) && Number.isInteger(columnas)
+              ? suma + (filas as number) * (columnas as number)
+              : suma;
+          }, 0);
+          return total <= maximo;
         },
       },
     });

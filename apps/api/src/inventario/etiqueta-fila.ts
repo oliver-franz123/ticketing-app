@@ -9,4 +9,7 @@ export function etiquetaFila(n: number): string {
   return etiqueta;
 }
 
-export const etiquetasFilas = (filas: number) => Array.from({ length: filas }, (_, i) => etiquetaFila(i + 1));
+// `desde`: la primera fila. La segunda zona de un evento sigue donde terminó la
+// primera, porque (evento, fila, columna) es único.
+export const etiquetasFilas = (filas: number, desde = 1) =>
+  Array.from({ length: filas }, (_, i) => etiquetaFila(desde + i));

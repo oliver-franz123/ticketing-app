@@ -16,6 +16,17 @@ export interface GrillaZona {
   zonaId: string;
   filas: number;
   columnas: number;
+  // Desde 1. Por defecto, la A.
+  primeraFila?: number;
+}
+
+export interface ResumenVentas {
+  eventoId: string;
+  total: number;
+  vendidos: number;
+  reservados: number;
+  libres: number;
+  recaudacionCentavos: bigint;
 }
 
 export interface ReservaAsientos {
@@ -37,11 +48,11 @@ export class InventarioService {
   // estado, version, orden_id y expires_at salen de los DEFAULT (LIBRE, 0, NULL),
   // que cumplen el CHECK de coherencia.
   async generarGrilla(tx: Pick<Prisma.TransactionClient, '$executeRaw'>, grilla: GrillaZona): Promise<number> {
-    const { eventoId, zonaId, filas, columnas } = grilla;
+    const { eventoId, zonaId, filas, columnas, primeraFila = 1 } = grilla;
     const insertados = await tx.$executeRaw`
       INSERT INTO asientos (evento_id, zona_id, fila, columna)
       SELECT ${eventoId}::uuid, ${zonaId}::uuid, f.fila, c.columna
-      FROM unnest(${etiquetasFilas(filas)}::text[]) AS f(fila)
+      FROM unnest(${etiquetasFilas(filas, primeraFila)}::text[]) AS f(fila)
       CROSS JOIN generate_series(1, ${columnas}::int) AS c(columna)`;
 
     // Defensa en profundidad: si no cuadra, el error hace rollback de todo.
@@ -130,6 +141,24 @@ export class InventarioService {
       WHERE a.id = n.id
       RETURNING a.id`;
     return liberados.map((a) => a.id);
+  }
+
+  // Conteos por evento para el panel del organizador (RF-24). Una reserva vencida
+  // cuenta como libre, igual que en la compra (expiración perezosa). La
+  // recaudación usa el precio congelado en orden_items, no el de la zona (RN-05).
+  resumenVentas(eventoIds: string[]): Promise<ResumenVentas[]> {
+    return this.prisma.$queryRaw<ResumenVentas[]>`
+      SELECT a.evento_id AS "eventoId",
+             count(*)::int AS total,
+             count(*) FILTER (WHERE a.estado = 'VENDIDO')::int AS vendidos,
+             count(*) FILTER (WHERE a.estado = 'RESERVADO' AND a.expires_at >= now())::int AS reservados,
+             count(*) FILTER (WHERE a.estado = 'LIBRE'
+                                 OR (a.estado = 'RESERVADO' AND a.expires_at < now()))::int AS libres,
+             coalesce(sum(oi.precio_centavos) FILTER (WHERE a.estado = 'VENDIDO'), 0)::bigint AS "recaudacionCentavos"
+      FROM asientos a
+      LEFT JOIN orden_items oi ON oi.orden_id = a.orden_id AND oi.asiento_id = a.id
+      WHERE a.evento_id = ANY(${eventoIds}::uuid[])
+      GROUP BY a.evento_id`;
   }
 
   // Snapshot del mapa (doc 05). Orden por largo y después por texto: con solo

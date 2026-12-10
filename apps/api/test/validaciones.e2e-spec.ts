@@ -54,7 +54,7 @@ describe('Validaciones: POST /validaciones', () => {
         recintoId: fx.recintoA.id,
         inicio: enDias(30).toISOString(),
         ventaInicio: enDias(-1).toISOString(),
-        zona: { nombre: 'Platea', precioCentavos: 5000, filas: 1, columnas: 2 },
+        zonas: [{ nombre: 'Platea', precioCentavos: 5000, filas: 1, columnas: 2 }],
       })
       .expect(201);
     await request(url).patch(`/eventos/${evento.body.id}/publicar`).set('Authorization', auth).expect(200);

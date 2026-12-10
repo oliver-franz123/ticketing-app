@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ErrorApi, uuid } from '../../../lib/api';
 import { formatearMonto } from '../../../lib/formato';
 import { IconoFlecha } from '../../iconos';
@@ -57,6 +57,10 @@ export default function MapaEvento() {
   }, [mapa]);
 
   const precio = useMemo(() => new Map(mapa?.zonas.map((z) => [z.id, z.precioCentavos])), [mapa]);
+  const nombreZona = useMemo(
+    () => new Map(mapa?.zonas.map((z) => [z.id, `${z.nombre} · ${formatearMonto(z.precioCentavos)}`])),
+    [mapa],
+  );
   const total = elegidos.reduce((s, a) => {
     const asiento = mapa?.asientos.find((x) => x.id === a);
     return s + (asiento ? (precio.get(asiento.zonaId) ?? 0) : 0);
@@ -176,27 +180,33 @@ export default function MapaEvento() {
             Escenario
           </div>
           <div className="mapa-filas">
-            {filas.map(([fila, asientos]) => (
-              <div className="fila" key={fila}>
-                <span className="etiqueta" aria-hidden="true">
-                  {fila}
-                </span>
-                {asientos.map((a) => {
-                  const estado = elegidos.includes(a.id) ? 'elegido' : (CLASE[a.estado] ?? 'vendido');
-                  return (
-                    <button
-                      key={a.id}
-                      className={`asiento ${estado}`}
-                      disabled={a.estado !== 'LIBRE'}
-                      onClick={() => alternar(a)}
-                      aria-label={`Fila ${a.fila}, asiento ${a.columna}, ${estado === 'elegido' ? 'seleccionado' : (ESTADO_LEGIBLE[a.estado] ?? 'no disponible')}`}
-                      aria-pressed={elegidos.includes(a.id)}
-                    >
-                      {a.columna}
-                    </button>
-                  );
-                })}
-              </div>
+            {filas.map(([fila, asientos], i) => (
+              <Fragment key={fila}>
+                {/* Con varias zonas, un título donde empieza cada una: el precio cambia ahí. */}
+                {mapa.zonas.length > 1 && asientos[0].zonaId !== filas[i - 1]?.[1][0].zonaId && (
+                  <p className="mapa-zona">{nombreZona.get(asientos[0].zonaId)}</p>
+                )}
+                <div className="fila">
+                  <span className="etiqueta" aria-hidden="true">
+                    {fila}
+                  </span>
+                  {asientos.map((a) => {
+                    const estado = elegidos.includes(a.id) ? 'elegido' : (CLASE[a.estado] ?? 'vendido');
+                    return (
+                      <button
+                        key={a.id}
+                        className={`asiento ${estado}`}
+                        disabled={a.estado !== 'LIBRE'}
+                        onClick={() => alternar(a)}
+                        aria-label={`Fila ${a.fila}, asiento ${a.columna}, ${estado === 'elegido' ? 'seleccionado' : (ESTADO_LEGIBLE[a.estado] ?? 'no disponible')}`}
+                        aria-pressed={elegidos.includes(a.id)}
+                      >
+                        {a.columna}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Fragment>
             ))}
           </div>
         </div>

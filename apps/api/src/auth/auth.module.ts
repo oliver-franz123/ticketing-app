@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { HashService } from './hash.service';
 import { JwtGuard } from './jwt.guard';
+import { OrganizadorController } from './organizador.controller';
 import { RolesGuard } from './roles.guard';
 import { leerSecretoJwt } from './secreto-jwt';
 
@@ -20,7 +21,7 @@ import { leerSecretoJwt } from './secreto-jwt';
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, OrganizadorController],
   providers: [
     AuthService,
     HashService,

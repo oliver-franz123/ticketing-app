@@ -41,7 +41,7 @@ describe('Eventos y mapa de asientos', () => {
     recintoId: fx.recintoA.id,
     inicio: enDias(30).toISOString(),
     ventaInicio: enDias(1).toISOString(),
-    zona: { nombre: 'Platea', precioCentavos: 15050, filas: 5, columnas: 8 },
+    zonas: [{ nombre: 'Platea', precioCentavos: 15050, filas: 5, columnas: 8 }],
     ...cambios,
   });
 
@@ -56,10 +56,10 @@ describe('Eventos y mapa de asientos', () => {
   const crearConEstado = async (recintoId: string, dias: number, estado: string, zona?: object) => {
     const res = await crear(
       fx.usuarios.organizadorA,
-      cuerpo({ recintoId, inicio: enDias(dias).toISOString(), ...(zona && { zona }) }),
+      cuerpo({ recintoId, inicio: enDias(dias).toISOString(), ...(zona && { zonas: [zona] }) }),
     ).expect(201);
     await prisma.evento.update({ where: { id: res.body.id }, data: { estado } });
-    return res.body as { id: string; titulo: string; zona: { id: string } };
+    return res.body as { id: string; titulo: string; zonas: { id: string }[] };
   };
 
   describe('POST /eventos', () => {
@@ -83,7 +83,7 @@ describe('Eventos y mapa de asientos', () => {
         organizadorId: fx.usuarios.organizadorA.id,
         recintoId: fx.recintoA.id,
         inicio: inicio.toISOString(),
-        zona: { nombre: 'Platea', precioCentavos: 15050, moneda: 'BOB' },
+        zonas: [{ nombre: 'Platea', precioCentavos: 15050, moneda: 'BOB' }],
         totalAsientos: 40,
       });
 
@@ -146,7 +146,7 @@ describe('Eventos y mapa de asientos', () => {
     it('E-06: 100 × 150 = 15.000 asientos (el límite) → 201 con 15.000 filas', async () => {
       const res = await crear(
         fx.usuarios.organizadorA,
-        cuerpo({ zona: { nombre: 'General', precioCentavos: 5000, filas: 100, columnas: 150 } }),
+        cuerpo({ zonas: [{ nombre: 'General', precioCentavos: 5000, filas: 100, columnas: 150 }] }),
       ).expect(201);
       expect(res.body.totalAsientos).toBe(15_000);
       expect(await prisma.asiento.count({ where: { eventoId: res.body.id } })).toBe(15_000);
@@ -154,10 +154,36 @@ describe('Eventos y mapa de asientos', () => {
     });
 
     it('E-06: 100 × 151 = 15.100 asientos → 400 sin tocar la BD', async () => {
-      const body = cuerpo({ zona: { nombre: 'General', precioCentavos: 5000, filas: 100, columnas: 151 } });
+      const body = cuerpo({ zonas: [{ nombre: 'General', precioCentavos: 5000, filas: 100, columnas: 151 }] });
       const res = await crear(fx.usuarios.organizadorA, body).expect(400);
-      // Nest antepone la ruta del campo anidado.
-      expect(res.body.message).toContain('zona.La zona no puede tener más de 15000 asientos (filas × columnas)');
+      expect(res.body.message).toContain('El evento no puede tener más de 15000 asientos (filas × columnas)');
+      expect(await eventosConTitulo(body.titulo)).toBe(0);
+    });
+
+    it('E-14: varias zonas → las filas siguen de una a otra, cada una con su precio', async () => {
+      const zonas = [
+        { nombre: 'Platea', precioCentavos: 20000, filas: 2, columnas: 4 },
+        { nombre: 'General', precioCentavos: 5000, filas: 3, columnas: 6 },
+      ];
+      const res = await crear(fx.usuarios.organizadorA, cuerpo({ zonas })).expect(201);
+      expect(res.body.totalAsientos).toBe(2 * 4 + 3 * 6);
+      expect(res.body.zonas).toMatchObject([
+        { nombre: 'Platea', precioCentavos: 20000 },
+        { nombre: 'General', precioCentavos: 5000 },
+      ]);
+
+      const filasDe = async (zonaId: string) => {
+        const asientos = await prisma.asiento.findMany({ where: { zonaId }, select: { fila: true } });
+        return [...new Set(asientos.map((a) => a.fila))].sort();
+      };
+      expect(await filasDe(res.body.zonas[0].id)).toEqual(['A', 'B']);
+      expect(await filasDe(res.body.zonas[1].id)).toEqual(['C', 'D', 'E']);
+    });
+
+    it('E-14: el límite de 15.000 es del evento: dos zonas que lo superan juntas → 400', async () => {
+      const zona = { precioCentavos: 5000, filas: 100, columnas: 76 };
+      const body = cuerpo({ zonas: [{ ...zona, nombre: 'Platea' }, { ...zona, nombre: 'General' }] });
+      await crear(fx.usuarios.organizadorA, body).expect(400);
       expect(await eventosConTitulo(body.titulo)).toBe(0);
     });
 
@@ -171,7 +197,7 @@ describe('Eventos y mapa de asientos', () => {
     });
 
     it.each([
-      ['precio decimal', { zona: { nombre: 'Platea', precioCentavos: 150.5, filas: 1, columnas: 1 } }],
+      ['precio decimal', { zonas: [{ nombre: 'Platea', precioCentavos: 150.5, filas: 1, columnas: 1 }] }],
       ['fecha sin zona horaria', { inicio: enDias(30).toISOString().replace('Z', '') }],
     ])('E-08: %s → 400', async (_caso, cambio) => {
       await crear(fx.usuarios.organizadorA, cuerpo(cambio)).expect(400);
@@ -312,10 +338,105 @@ describe('Eventos y mapa de asientos', () => {
     });
   });
 
+  describe('POST /recintos', () => {
+    const crearRecinto = (usuario: { id: string; rol: Rol } | null, body: object) => {
+      const req = request(app.getHttpServer()).post('/recintos').send(body);
+      return usuario ? req.set('Authorization', `Bearer ${tokenDe(usuario)}`) : req;
+    };
+    const datos = () => ({ nombre: `Teatro ${randomUUID().slice(0, 8)}`, direccion: 'Calle 1', ciudad: fx.ciudadB.slug });
+
+    it('R-01: sin token → 401; COMPRADOR y VALIDADOR → 403', async () => {
+      await crearRecinto(null, datos()).expect(401);
+      await crearRecinto(fx.usuarios.comprador, datos()).expect(403);
+      await crearRecinto(fx.usuarios.validador, datos()).expect(403);
+    });
+
+    it('R-02: ORGANIZADOR crea un recinto; repetir el nombre en la ciudad → 409', async () => {
+      const body = datos();
+      const res = await crearRecinto(fx.usuarios.organizadorA, body).expect(201);
+      try {
+        expect(res.body).toMatchObject({ nombre: body.nombre, direccion: 'Calle 1', ciudad: { slug: fx.ciudadB.slug } });
+        await crearRecinto(fx.usuarios.organizadorB, { ...body, nombre: body.nombre.toUpperCase() }).expect(409);
+      } finally {
+        await prisma.recinto.delete({ where: { id: res.body.id } });
+      }
+    });
+
+    it.each([
+      ['ciudad inexistente', { ciudad: 'no-existe' }],
+      ['nombre vacío', { nombre: '   ' }],
+      ['campo no permitido', { ciudadId: 1 }],
+    ])('R-03: %s → 400', async (_caso, cambio) => {
+      await crearRecinto(fx.usuarios.organizadorA, { ...datos(), ...cambio }).expect(400);
+    });
+  });
+
+  describe('GET /eventos/mios', () => {
+    const mios = (usuario: { id: string; rol: Rol } | null, query = {}) => {
+      const req = request(app.getHttpServer()).get('/eventos/mios').query({ porPagina: 50, ...query });
+      return usuario ? req.set('Authorization', `Bearer ${tokenDe(usuario)}`) : req;
+    };
+
+    it('P-01: sin token → 401; COMPRADOR y VALIDADOR → 403', async () => {
+      await mios(null).expect(401);
+      await mios(fx.usuarios.comprador).expect(403);
+      await mios(fx.usuarios.validador).expect(403);
+    });
+
+    it('P-02: un ORGANIZADOR ve sus borradores y no los eventos de otro', async () => {
+      const deB = await crear(fx.usuarios.organizadorB, cuerpo({ recintoId: fx.recintoB.id })).expect(201);
+
+      const b = await mios(fx.usuarios.organizadorB).expect(200);
+      const item = b.body.items.find((e: { id: string }) => e.id === deB.body.id);
+      expect(item).toMatchObject({ estado: 'BORRADOR', ventas: { total: 40, libres: 40, vendidos: 0 } });
+
+      const a = await mios(fx.usuarios.organizadorA).expect(200);
+      expect(a.body.items.map((e: { id: string }) => e.id)).not.toContain(deB.body.id);
+      expect(a.body.total).toBe(await prisma.evento.count({ where: { organizadorId: fx.usuarios.organizadorA.id } }));
+    });
+
+    it('P-03: ventas: vendidos con el precio congelado, reserva vencida como libre', async () => {
+      // Organizador propio: así el evento está seguro en la primera página.
+      const { id } = (await crear(fx.usuarios.organizadorB, cuerpo({ recintoId: fx.recintoB.id })).expect(201)).body;
+      const asientos = await prisma.asiento.findMany({ where: { eventoId: id }, take: 4, orderBy: { id: 'asc' } });
+      const orden = (usuarioId: string, estado: string) =>
+        prisma.orden.create({
+          data: { usuarioId, eventoId: id, estado, totalCentavos: 0n, expiresAt: enDias(1), idempotencyKey: randomUUID() },
+        });
+      const pagada = await orden(fx.usuarios.comprador.id, 'PAGADA');
+      const pendiente = await orden(fx.usuarios.comprador.id, 'PENDIENTE_PAGO');
+      const ocupar = async (asientoId: string, ordenId: string, precio: bigint, data: object) => {
+        await prisma.ordenItem.create({ data: { ordenId, asientoId, precioCentavos: precio } });
+        await prisma.asiento.update({ where: { id: asientoId }, data: { ordenId, ...data } });
+      };
+      // 9900 y 10000: distintos del precio de la zona (15050).
+      await ocupar(asientos[0].id, pagada.id, 9900n, { estado: 'VENDIDO' });
+      await ocupar(asientos[1].id, pagada.id, 10000n, { estado: 'VENDIDO' });
+      await ocupar(asientos[2].id, pendiente.id, 15050n, { estado: 'RESERVADO', expiresAt: enDias(1) });
+      await ocupar(asientos[3].id, pendiente.id, 15050n, { estado: 'RESERVADO', expiresAt: enDias(-1) });
+
+      const res = await mios(fx.usuarios.organizadorB).expect(200);
+      expect(res.body.items.find((e: { id: string }) => e.id === id).ventas).toEqual({
+        total: 40,
+        vendidos: 2,
+        reservados: 1,
+        libres: 37,
+        recaudacionCentavos: 19900,
+      });
+    });
+
+    it('P-04: el ADMIN ve los eventos de todos', async () => {
+      const res = await mios(fx.usuarios.admin, { porPagina: 1 }).expect(200);
+      expect(res.body.total).toBeGreaterThan(
+        await prisma.evento.count({ where: { organizadorId: fx.usuarios.organizadorA.id } }),
+      );
+    });
+  });
+
   describe('GET /eventos/:id/asientos', () => {
     // En la ciudad B para no alterar los conteos del listado de A.
     // 27 filas: prueba que AA va después de Z (orden por texto pondría AA antes de B).
-    let publicado: { id: string; zona: { id: string } };
+    let publicado: { id: string; zonas: { id: string }[] };
     let borrador: { id: string };
 
     beforeAll(async () => {
@@ -332,7 +453,7 @@ describe('Eventos y mapa de asientos', () => {
 
       expect(res.body.eventoId).toBe(publicado.id);
       expect(res.body.version).toBe(0);
-      expect(res.body.zonas).toEqual([{ id: publicado.zona.id, nombre: 'Platea', precioCentavos: 15050, moneda: 'BOB' }]);
+      expect(res.body.zonas).toEqual([{ id: publicado.zonas[0].id, nombre: 'Platea', precioCentavos: 15050, moneda: 'BOB' }]);
       expect(res.body.asientos).toHaveLength(54);
       expect(Object.keys(res.body.asientos[0]).sort()).toEqual(['columna', 'estado', 'fila', 'id', 'zonaId']);
       expect(res.body.asientos.every((a: { estado: string }) => a.estado === 'LIBRE')).toBe(true);
