@@ -75,7 +75,7 @@ gantt
 | **Test C-01 primero (rojo)** con una implementación ingenua y después el UPDATE condicional (verde). C-02, C-03, C-06 y C-07 | A | Los tests corren en CI |
 | `POST /ordenes` con `Idempotency-Key` y `DELETE /ordenes/:id` | A | `POST /ordenes` hecho (C-01..C-04, C-06..C-08, RN-09; doc 10 §2.9). Pendiente: `DELETE /ordenes/:id` |
 | Script `carrera.js` (50 → 1) | A | Corre contra local y contra Fly |
-| Panel organizador: recinto, evento, zonas, grilla y publicar | C | `POST /eventos` genera las filas `asientos` en la misma transacción (máx. 15.000 por zona). Publicar congela el mapa |
+| Panel organizador: recinto, evento, zonas, grilla y publicar | C | `POST /eventos` genera las filas `asientos` en la misma transacción (máx. 15.000 por evento). Publicar congela el mapa |
 | Listado por ciudad + detalle + mapa (snapshot REST, sin tiempo real aún) con selección y reserva | B | Comprar el flujo "hasta reservar" en el celular |
 
 **Hito de la semana 2:** la demo de la carrera **ya funciona**. Si el proyecto se cayera aquí, el núcleo está demostrado.
@@ -205,4 +205,4 @@ Se recorta **de abajo hacia arriba**. Lo de arriba **no se negocia**.
 | `DELETE /ordenes/:id`, mis-entradas y PDF por la API | Las entradas llegan por email | El pendiente 13 sigue abierto hasta que exista mis-entradas |
 | Rate limit con Redis, `/metrics`, panel `/admin/demo` | Logs de la API y del Worker + consultas SQL del README | "Logs y métricas visibles" queda solo con logs y SQL |
 | `StripeTestAdapter` (prioridad 7) | Simulador como proveedor principal (ADR-0015) | — |
-| Panel del organizador (prioridad 11) | Eventos por `POST /eventos` (lo hace `demo:carrera`) y recintos por semilla | — |
+| Panel del organizador (prioridad 11): **hecho en parte** | Activar la cuenta, crear recinto, crear evento con varias zonas, publicar y ver ventas en `/organizador` | Falta editar o borrar borradores y deshabilitar asientos (pasillos, RF-22) |

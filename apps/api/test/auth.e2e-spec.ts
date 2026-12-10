@@ -98,4 +98,41 @@ describe('POST /auth/registro y /auth/login', () => {
 
     it('cuerpo incompleto → 400', () => login({ email: correo }).expect(400));
   });
+
+  describe('POST /auth/organizador', () => {
+    const activar = (token?: string) => {
+      const req = request(app.getHttpServer()).post('/auth/organizador');
+      return token ? req.set('Authorization', `Bearer ${token}`) : req;
+    };
+    const nuevo = async () => {
+      const correo = email();
+      const { token } = (await registrar({ email: correo, password: '12345678', nombre: 'Ana' }).expect(201)).body;
+      return { correo, token: token as string };
+    };
+
+    it('sin token → 401', () => activar().expect(401));
+
+    it('un COMPRADOR pasa a ORGANIZADOR y recibe un token que ya sirve', async () => {
+      const { correo, token } = await nuevo();
+      const mios = (t: string) =>
+        request(app.getHttpServer()).get('/eventos/mios').set('Authorization', `Bearer ${t}`);
+      await mios(token).expect(403);
+
+      const res = await activar(token).expect(200);
+      expect(payloadDe(res.body.token)).toMatchObject({ rol: 'ORGANIZADOR', sub: payloadDe(token).sub });
+      await mios(res.body.token).expect(200);
+      expect((await prisma.usuario.findUniqueOrThrow({ where: { email: correo } })).rol).toBe('ORGANIZADOR');
+
+      // Doble clic: el token viejo (COMPRADOR) da el mismo resultado.
+      const otra = await activar(token).expect(200);
+      expect(payloadDe(otra.body.token).rol).toBe('ORGANIZADOR');
+    });
+
+    it.each(['VALIDADOR', 'ADMIN'] as const)('un %s con un token viejo de COMPRADOR → 403 y conserva su rol', async (rol) => {
+      const { correo, token } = await nuevo();
+      await prisma.usuario.update({ where: { email: correo }, data: { rol } });
+      await activar(token).expect(403);
+      expect((await prisma.usuario.findUniqueOrThrow({ where: { email: correo } })).rol).toBe(rol);
+    });
+  });
 });

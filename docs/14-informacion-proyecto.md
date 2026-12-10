@@ -784,7 +784,8 @@ Ante una **partición de red** hay que elegir entre **Consistencia** y **Disponi
 
 **Hecho en `main`** (CLAUDE.md, 27/10/2026, y verificado en el código):
 - Auth propia: registro, login, JWT con rol, guards `@Publico` / `@Roles`.
-- Catálogo: crear evento con la grilla en una transacción, publicar, listar por ciudad, mapa REST, `GET /recintos`.
+- Catálogo: crear evento con una o varias zonas en una transacción, publicar, listar por ciudad, mapa REST, recintos.
+- Panel del organizador (`/organizador`): activar la cuenta, crear y publicar eventos, y ver las ventas.
 - Reserva atómica `POST /ordenes` con `Idempotency-Key` y `GET /ordenes/:id`.
 - Pago con el simulador + webhook firmado e idempotente, con los modos OK, RECHAZO, DUPLICAR, DEMORA y DESORDEN.
 - Worker: outbox → QR Ed25519 + PDF + email.

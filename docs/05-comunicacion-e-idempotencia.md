@@ -39,7 +39,10 @@
 | `POST /webhooks/pagos/:proveedor` | proveedor (firma) | **200** siempre que la firma sea válida (incluso si es duplicado) · 400 si la firma es inválida |
 | `GET /mis-entradas` · `GET /entradas/:id/pdf` | comprador | 200 |
 | `POST /validaciones` `{qr}` | validador | 200 `{resultado: VALIDA \| YA_USADA \| INVALIDA \| OTRO_EVENTO, usadaEn?}` |
-| `POST /eventos` | organizador o admin | 201: evento BORRADOR + zona + grilla de asientos LIBRE, en una transacción · 400 (validación, recinto inexistente, grilla > 15.000 asientos) · 403 (un organizador a nombre de otro) |
+| `POST /auth/organizador` | comprador (u organizador, al repetir) | 200 `{token}` nuevo con rol ORGANIZADOR (ADR-0018) · 403 para validador y admin |
+| `GET /recintos?ciudad=` · `POST /recintos` `{nombre, direccion, ciudad}` | público · organizador o admin | 200 / 201 · 400 (validación, ciudad inexistente) · 409 si el nombre ya existe en esa ciudad |
+| `GET /eventos/mios?pagina=1&porPagina=20` | organizador (los suyos) o admin (todos) | 200 `{items, pagina, porPagina, total}` en cualquier estado, con `ventas: {total, vendidos, reservados, libres, recaudacionCentavos}` |
+| `POST /eventos` `{titulo, recintoId, inicio, ventaInicio, zonas: [{nombre, precioCentavos, filas, columnas}]}` | organizador o admin | 201: evento BORRADOR + de 1 a 10 zonas + asientos LIBRE, en una transacción. Las filas siguen de una zona a la otra · 400 (validación, recinto inexistente, más de 15.000 asientos en total) · 403 (un organizador a nombre de otro) |
 | `PATCH /eventos/:id/publicar` | organizador (dueño) o admin | 200 `{id, estado: "PUBLICADO"}`: BORRADOR → PUBLICADO sin vuelta atrás (congela el mapa) · 404 si no existe **o es de otro organizador** (mismo mensaje) · 409 si ya no está en BORRADOR |
 
 **Auth y enumeración de usuarios (T9):**

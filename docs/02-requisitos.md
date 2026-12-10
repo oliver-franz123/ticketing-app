@@ -9,7 +9,7 @@ Notación: **RF** funcional · **RNF** no funcional · **RN** regla de negocio. 
 |---|---|---|
 | RF-01 | Registrarse con email, contraseña (mín. 8 caracteres), nombre y teléfono opcional (+591). El rol por defecto es COMPRADOR. | M |
 | RF-02 | Iniciar sesión y recibir un JWT con `sub`, `rol` y `exp`. | M |
-| RF-03 | Un ADMIN puede asignar los roles ORGANIZADOR o VALIDADOR (los usuarios semilla se crean por script). | M |
+| RF-03 | Un ADMIN puede asignar el rol VALIDADOR (los usuarios semilla se crean por script). Un COMPRADOR activa él mismo el rol ORGANIZADOR (ADR-0018). | M |
 | RF-04 | Los endpoints se protegen por rol (guard de NestJS). | M |
 
 ### Catálogo
