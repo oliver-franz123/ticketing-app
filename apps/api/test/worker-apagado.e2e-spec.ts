@@ -48,7 +48,7 @@ describe('W-01: la API vende con el Worker apagado', () => {
         recintoId: fx.recintoA.id,
         inicio: enDias(30).toISOString(),
         ventaInicio: enDias(-1).toISOString(),
-        zona: { nombre: 'Platea', precioCentavos: 10000, filas: 1, columnas: 6 },
+        zonas: [{ nombre: 'Platea', precioCentavos: 10000, filas: 1, columnas: 6 }],
       })
       .expect(201);
     await request(url).patch(`/eventos/${evento.body.id}/publicar`).set('Authorization', auth).expect(200);

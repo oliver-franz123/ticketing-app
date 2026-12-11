@@ -30,7 +30,11 @@
 | `POST /auth/registro` · `POST /auth/login` | público | 201 / 200 `{token}` · 400 (validación) · 409 en el registro · 401 en el login |
 | `GET /ciudades` | público | 200 |
 | `GET /eventos?ciudad=cochabamba&estado=PUBLICADO&pagina=1&porPagina=20` | público | 200 `{items, pagina, porPagina, total}` (cache 30 s). `estado` admite PUBLICADO (por defecto), FINALIZADO o CANCELADO; BORRADOR → 400 |
-| `GET /eventos/:id` | público | 200 |
+| `GET /eventos/:id` | público | 200 `{id, titulo, descripcion, inicio, ventaInicio, estado, recinto, ciudad, zonas, imagenes: [{id, miniatura, grande}]}` · 404 si no existe **o es BORRADOR** |
+| `GET /eventos/:id/imagenes` · `PUT /eventos/:id/imagenes/orden` `{ids}` | organizador (dueño) o admin | 200 `{titulo, maximo, items}` · 404 si es ajeno · 409 si la lista no coincide con la guardada |
+| `POST /eventos/:id/imagenes/permiso` | organizador (dueño) o admin | 200 `{imagenId, url, campos}` para subir directo a Cloudinary · 409 con 9 imágenes · 503 sin `CLOUDINARY_URL` |
+| `POST /eventos/:id/imagenes` `{imagenId, version, firma}` | organizador (dueño) o admin | 201; repetirla no duplica · 400 si la firma no es de Cloudinary para esa imagen · 409 con 9 imágenes |
+| `DELETE /eventos/:id/imagenes/:imagenId` | organizador (dueño) o admin | 204 y encola `IMAGEN_ELIMINADA` en el outbox · 404 |
 | `GET /eventos/:id/asientos` | público | 200 `{eventoId, version, zonas:[...], asientos:[...]}` (snapshot) · 404 si no existe **o es BORRADOR** (mismo mensaje) |
 | `GET /eventos/:id/asientos?desdeVersion=812` | público | 200 `{version, cambios:[...]}` (delta para polling) |
 | `POST /ordenes` `{eventoId, asientoIds, nit?, razonSocial?}` + `Idempotency-Key` (UUID, obligatorio) | comprador | 201 `{ordenId, eventoId, estado, asientoIds, totalCentavos, moneda, expiresAt}` (también en el reintento con la misma clave) · 400 (DTO, 1 a 6 asientos sin repetir, header ausente o inválido) · 404 (evento inexistente **o BORRADOR**) · **409** con `codigo`: `ASIENTOS_NO_DISPONIBLES` + `{noDisponibles}` (qué asientos, nunca de quién), `ORDEN_PENDIENTE_EXISTENTE` (RN-04), `EVENTO_NO_DISPONIBLE`, `VENTA_NO_ABIERTA`, `VENTA_CERRADA` (RN-09) · 422 `IDEMPOTENCY_KEY_REUTILIZADA` · 429 |
@@ -39,7 +43,10 @@
 | `POST /webhooks/pagos/:proveedor` | proveedor (firma) | **200** siempre que la firma sea válida (incluso si es duplicado) · 400 si la firma es inválida |
 | `GET /mis-entradas` · `GET /entradas/:id/pdf` | comprador | 200 |
 | `POST /validaciones` `{qr}` | validador | 200 `{resultado: VALIDA \| YA_USADA \| INVALIDA \| OTRO_EVENTO, usadaEn?}` |
-| `POST /eventos` | organizador o admin | 201: evento BORRADOR + zona + grilla de asientos LIBRE, en una transacción · 400 (validación, recinto inexistente, grilla > 15.000 asientos) · 403 (un organizador a nombre de otro) |
+| `POST /auth/organizador` | comprador (u organizador, al repetir) | 200 `{token}` nuevo con rol ORGANIZADOR (ADR-0018) · 403 para validador y admin |
+| `GET /recintos?ciudad=` · `POST /recintos` `{nombre, direccion, ciudad}` | público · organizador o admin | 200 / 201 · 400 (validación, ciudad inexistente) · 409 si el nombre ya existe en esa ciudad |
+| `GET /eventos/mios?pagina=1&porPagina=20` | organizador (los suyos) o admin (todos) | 200 `{items, pagina, porPagina, total}` en cualquier estado, con `ventas: {total, vendidos, reservados, libres, recaudacionCentavos}` |
+| `POST /eventos` `{titulo, recintoId, inicio, ventaInicio, zonas: [{nombre, precioCentavos, filas, columnas}]}` | organizador o admin | 201: evento BORRADOR + de 1 a 10 zonas + asientos LIBRE, en una transacción. Las filas siguen de una zona a la otra · 400 (validación, recinto inexistente, más de 15.000 asientos en total) · 403 (un organizador a nombre de otro) |
 | `PATCH /eventos/:id/publicar` | organizador (dueño) o admin | 200 `{id, estado: "PUBLICADO"}`: BORRADOR → PUBLICADO sin vuelta atrás (congela el mapa) · 404 si no existe **o es de otro organizador** (mismo mensaje) · 409 si ya no está en BORRADOR |
 
 **Auth y enumeración de usuarios (T9):**

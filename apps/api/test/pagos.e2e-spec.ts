@@ -61,7 +61,7 @@ describe('Pagos: webhook del simulador', () => {
         recintoId: fx.recintoA.id,
         inicio: enDias(30).toISOString(),
         ventaInicio: enDias(-1).toISOString(),
-        zona: { nombre: 'Platea', precioCentavos: PRECIO, filas: 1, columnas: 4 },
+        zonas: [{ nombre: 'Platea', precioCentavos: PRECIO, filas: 1, columnas: 4 }],
       })
       .expect(201);
     await request(url).patch(`/eventos/${res.body.id}/publicar`).set('Authorization', auth).expect(200);

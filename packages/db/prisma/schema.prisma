@@ -90,6 +90,7 @@ model Evento {
   organizadorId String   @map("organizador_id") @db.Uuid
   recintoId     String   @map("recinto_id") @db.Uuid
   titulo        String
+  descripcion   String?
   // UTC. Se muestran en America/La_Paz.
   inicio        DateTime @db.Timestamptz(6)
   ventaInicio   DateTime @map("venta_inicio") @db.Timestamptz(6)
@@ -103,6 +104,7 @@ model Evento {
   validadores EventoValidador[]
   asientos    Asiento[]
   ordenes     Orden[]
+  imagenes    EventoImagen[]
 
   // Listado por ciudad (doc 09 §5).
   @@index([estado, inicio])
@@ -122,6 +124,23 @@ model Zona {
   asientos Asiento[]
 
   @@map("zonas")
+}
+
+// Referencia a una imagen en Cloudinary (ADR-0019). La primera por orden es la portada.
+model EventoImagen {
+  // Lo genera la API al dar el permiso de subida.
+  id       String   @id @db.Uuid
+  eventoId String   @map("evento_id") @db.Uuid
+  // Ruta en Cloudinary: yakache/eventos/<evento>/<id>
+  publicId String   @map("public_id")
+  version  BigInt
+  orden    Int
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  evento Evento @relation(fields: [eventoId], references: [id], onDelete: Restrict)
+
+  @@index([eventoId, orden])
+  @@map("evento_imagenes")
 }
 
 model EventoValidador {
@@ -309,7 +328,7 @@ model Validacion {
 
 model Outbox {
   id             BigInt    @id @default(autoincrement())
-  // ENTRADAS_EMITIDAS REEMBOLSO_REQUERIDO
+  // ENTRADAS_EMITIDAS REEMBOLSO_REQUERIDO IMAGEN_ELIMINADA
   tipo           String
   // Solo IDs, sin datos personales.
   payload        Json

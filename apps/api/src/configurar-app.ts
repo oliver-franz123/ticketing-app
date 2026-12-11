@@ -17,7 +17,7 @@ export function configurarApp<T extends INestApplication>(app: T): T {
     .filter(Boolean);
   app.enableCors({
     origin: origenes,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
   });
   return app;

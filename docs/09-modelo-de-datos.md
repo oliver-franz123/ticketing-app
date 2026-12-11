@@ -21,6 +21,7 @@ erDiagram
     RECINTOS ||--o{ EVENTOS : alberga
     USUARIOS ||--o{ EVENTOS : organiza
     EVENTOS ||--o{ ZONAS : define
+    EVENTOS ||--o{ EVENTO_IMAGENES : muestra
     ZONAS ||--o{ ASIENTOS : agrupa
     EVENTOS ||--o{ ASIENTOS : tiene
     USUARIOS ||--o{ ORDENES : realiza
@@ -67,10 +68,19 @@ erDiagram
         uuid organizador_id FK
         uuid recinto_id FK
         text titulo
+        text descripcion "opcional"
         timestamptz inicio "UTC"
         timestamptz venta_inicio "UTC"
         text estado "BORRADOR PUBLICADO CANCELADO FINALIZADO"
         bigint mapa_version
+    }
+    EVENTO_IMAGENES {
+        uuid id PK
+        uuid evento_id FK
+        text public_id "ruta en Cloudinary"
+        bigint version
+        int orden "la primera es la portada"
+        timestamptz creado_en
     }
     ZONAS {
         uuid id PK
@@ -150,7 +160,7 @@ erDiagram
     }
     OUTBOX {
         bigint id PK
-        text tipo "ENTRADAS_EMITIDAS REEMBOLSO_REQUERIDO"
+        text tipo "ENTRADAS_EMITIDAS REEMBOLSO_REQUERIDO IMAGEN_ELIMINADA"
         jsonb payload "solo IDs"
         timestamptz creado_en
         timestamptz publicado_en "nullable"

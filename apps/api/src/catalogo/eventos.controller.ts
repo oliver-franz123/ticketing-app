@@ -4,6 +4,7 @@ import { Publico, Roles, UsuarioActual } from '../auth/decoradores';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { CrearEventoDto } from './dto/crear-evento.dto';
 import { ListarEventosQuery } from './dto/listar-eventos.query';
+import { PaginacionQuery } from './dto/paginacion.query';
 import { EventosService } from './eventos.service';
 
 @Controller('eventos')
@@ -25,12 +26,27 @@ export class EventosController {
     return this.eventos.listar(query);
   }
 
+  // Panel del organizador: incluye BORRADOR y ventas, así que no es público ni
+  // se cachea. Un ORGANIZADOR ve lo suyo; el ADMIN, todo.
+  @Roles(Rol.ORGANIZADOR, Rol.ADMIN)
+  @Get('mios')
+  listarMios(@UsuarioActual() usuario: UsuarioAutenticado, @Query() query: PaginacionQuery) {
+    return this.eventos.listarMios(usuario, query);
+  }
+
   // BORRADOR → PUBLICADO, sin vuelta atrás: congela el mapa. Un ORGANIZADOR
   // solo publica lo suyo; el ADMIN, cualquiera.
   @Roles(Rol.ORGANIZADOR, Rol.ADMIN)
   @Patch(':id/publicar')
   publicar(@UsuarioActual() usuario: UsuarioAutenticado, @Param('id', ParseUUIDPipe) id: string) {
     return this.eventos.publicar(usuario, id);
+  }
+
+  // Detalle (RF-11). Va después de 'mios' para que no lo tape.
+  @Publico()
+  @Get(':id')
+  detalle(@Param('id', ParseUUIDPipe) id: string) {
+    return this.eventos.detalle(id);
   }
 
   // Snapshot del mapa (doc 05). Sin tiempo real todavía: llega con el WebSocket.

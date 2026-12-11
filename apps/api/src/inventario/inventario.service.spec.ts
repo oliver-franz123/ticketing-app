@@ -32,6 +32,12 @@ describe('InventarioService.generarGrilla', () => {
     expect(valores).toEqual([EVENTO, ZONA, ['A', 'B', 'C'], 4]);
   });
 
+  it('primeraFila: la segunda zona sigue donde terminó la primera', async () => {
+    const { tx, llamadas } = txFalso(2 * 4);
+    await servicio.generarGrilla(tx, { eventoId: EVENTO, zonaId: ZONA, filas: 2, columnas: 4, primeraFila: 26 });
+    expect(llamadas[0][3]).toEqual(['Z', 'AA']);
+  });
+
   it('la cantidad de parámetros no crece con la grilla (100 × 150)', async () => {
     const { tx, llamadas } = txFalso(100 * 150);
     await servicio.generarGrilla(tx, { eventoId: EVENTO, zonaId: ZONA, filas: 100, columnas: 150 });

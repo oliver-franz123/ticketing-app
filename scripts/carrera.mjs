@@ -103,7 +103,7 @@ const evento = await esperar('POST', '/eventos', 201, {
     recintoId,
     inicio: new Date(Date.now() + 30 * DIA).toISOString(),
     ventaInicio: new Date(Date.now() - DIA).toISOString(),
-    zona: { nombre: 'General', precioCentavos: 5000, filas: 1, columnas: 10 },
+    zonas: [{ nombre: 'General', precioCentavos: 5000, filas: 1, columnas: 10 }],
   },
 });
 await esperar('PATCH', `/eventos/${evento.id}/publicar`, 200, { token: tokenOrg });

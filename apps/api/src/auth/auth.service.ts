@@ -1,11 +1,11 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, Rol } from '@entradas/db';
 import { PrismaService } from '../prisma/prisma.service';
 import type { LoginDto } from './dto/login.dto';
 import type { RegistroDto } from './dto/registro.dto';
 import { HashService } from './hash.service';
-import type { PayloadJwt } from './tipos';
+import type { PayloadJwt, UsuarioAutenticado } from './tipos';
 
 const normalizarEmail = (email: string) => email.trim().toLowerCase();
 
@@ -54,6 +54,18 @@ export class AuthService {
 
     // Mismo mensaje para email inexistente y contraseña incorrecta.
     if (!usuario || !valida) throw new UnauthorizedException('Email o contraseña incorrectos');
+    return this.firmar(usuario);
+  }
+
+  // COMPRADOR → ORGANIZADOR por autoservicio (ADR-0018). El rol de partida va en
+  // el WHERE: un VALIDADOR o ADMIN nunca cambia de rol por aquí, aunque llegue con
+  // un token viejo. Devuelve un token nuevo porque el rol viaja en el JWT.
+  async activarOrganizador({ id }: UsuarioAutenticado) {
+    await this.prisma.usuario.updateMany({ where: { id, rol: Rol.COMPRADOR }, data: { rol: Rol.ORGANIZADOR } });
+    // id es la PK (único total): findUnique es correcto aquí (ADR-0016).
+    const usuario = await this.prisma.usuario.findUnique({ where: { id }, select: { id: true, rol: true } });
+    // Repetir la petición (doble clic, otra pestaña) da lo mismo: ya es ORGANIZADOR.
+    if (usuario?.rol !== Rol.ORGANIZADOR) throw new ForbiddenException('No tiene permiso para esta acción');
     return this.firmar(usuario);
   }
 

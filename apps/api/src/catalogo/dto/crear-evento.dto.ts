@@ -1,6 +1,9 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  IsDefined,
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
   IsInt,
   IsISO8601,
   IsNotEmpty,
@@ -13,8 +16,8 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { MAX_ASIENTOS_POR_ZONA, MAX_COLUMNAS, MAX_FILAS, MAX_PRECIO_CENTAVOS } from '../limites';
-import { AntesDe, EsFuturo, ISO_CON_ZONA, ProductoMaximo } from './validadores';
+import { MAX_ASIENTOS_POR_EVENTO, MAX_COLUMNAS, MAX_FILAS, MAX_PRECIO_CENTAVOS, MAX_ZONAS } from '../limites';
+import { AntesDe, EsFuturo, ISO_CON_ZONA, TotalAsientosMaximo } from './validadores';
 
 const recortar = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const FECHA_CON_ZONA = 'La fecha debe ser ISO 8601 con zona horaria (por ejemplo 2026-11-21T21:00:00-04:00)';
@@ -40,9 +43,6 @@ export class ZonaDto {
   @IsInt()
   @Min(1)
   @Max(MAX_COLUMNAS)
-  @ProductoMaximo('filas', MAX_ASIENTOS_POR_ZONA, {
-    message: `La zona no puede tener más de ${MAX_ASIENTOS_POR_ZONA} asientos (filas × columnas)`,
-  })
   columnas!: number;
 }
 
@@ -54,6 +54,13 @@ export class CrearEventoDto {
   @IsNotEmpty({ message: 'El título es obligatorio' })
   @MaxLength(200)
   titulo!: string;
+
+  // Texto plano: la web lo muestra como texto, nunca como HTML.
+  @IsOptional()
+  @Transform(recortar)
+  @IsString()
+  @MaxLength(3000)
+  descripcion?: string;
 
   @IsUUID()
   recintoId!: string;
@@ -74,8 +81,18 @@ export class CrearEventoDto {
   @IsUUID()
   organizadorId?: string;
 
-  @IsDefined({ message: 'La zona es obligatoria' })
-  @ValidateNested()
+  // En orden, de la más cercana al escenario a la más lejana: las filas siguen
+  // de una zona a la otra (A–E en la primera, F–J en la segunda).
+  @IsArray({ message: 'El evento necesita al menos una zona' })
+  @ArrayMinSize(1, { message: 'El evento necesita al menos una zona' })
+  @ArrayMaxSize(MAX_ZONAS, { message: `El evento no puede tener más de ${MAX_ZONAS} zonas` })
+  @ArrayUnique((z: ZonaDto | null) => (typeof z?.nombre === 'string' ? z.nombre.toLowerCase() : z), {
+    message: 'Dos zonas no pueden tener el mismo nombre',
+  })
+  @TotalAsientosMaximo(MAX_ASIENTOS_POR_EVENTO, {
+    message: `El evento no puede tener más de ${MAX_ASIENTOS_POR_EVENTO} asientos (filas × columnas)`,
+  })
+  @ValidateNested({ each: true })
   @Type(() => ZonaDto)
-  zona!: ZonaDto;
+  zonas!: ZonaDto[];
 }

@@ -73,6 +73,9 @@ export async function crearFixtures(prisma: PrismaService) {
   const limpiar = async () => {
     const recintos = [recintoA.id, recintoB.id];
     const eventos = { evento: { recintoId: { in: recintos } } };
+    const idsEventos = (
+      await prisma.evento.findMany({ where: { recintoId: { in: recintos } }, select: { id: true } })
+    ).map((e) => e.id);
     const ordenes = (await prisma.orden.findMany({ where: eventos, select: { id: true } })).map((o) => o.id);
     // Orden inverso a las FK (todas son RESTRICT). Los asientos apuntan a las
     // órdenes: se borran antes que ellas.
@@ -104,6 +107,8 @@ export async function crearFixtures(prisma: PrismaService) {
     await prisma.asiento.deleteMany({ where: eventos });
     await prisma.orden.deleteMany({ where: eventos });
     await prisma.zona.deleteMany({ where: eventos });
+    await prisma.eventoImagen.deleteMany({ where: eventos });
+    await prisma.$executeRaw`DELETE FROM outbox WHERE tipo = 'IMAGEN_ELIMINADA' AND split_part(payload->>'publicId', '/', 3) = ANY(${idsEventos}::text[])`;
     await prisma.evento.deleteMany({ where: { recintoId: { in: recintos } } });
     await prisma.recinto.deleteMany({ where: { id: { in: recintos } } });
     await prisma.ciudad.deleteMany({ where: { id: { in: [ciudadA.id, ciudadB.id] } } });

@@ -172,6 +172,7 @@ Más importante todavía: **API y BD en la misma región.** Una reserva hace 2�
 | `API_PUBLIC_URL` | api | `https://<app-api>.fly.dev` (opcional: `https://api.<dominio>`; local: `http://localhost:3000`). El simulador envía el webhook a esta URL | No |
 | `SIMULADOR_WEBHOOK_SECRET` | api | Secreto de la firma HMAC-SHA256 del simulador (`t=<ts>,v1=…` sobre `<ts>.<rawBody>`) | ✅ |
 | `RESEND_API_KEY` | worker | `re_...` | ✅ |
+| `CLOUDINARY_URL` | api, worker | `cloudinary://<key>:<secret>@<nube>`. Opcional: vacía = sin subida de imágenes (ADR-0019) | ✅ |
 | `EMAIL_FROM` | worker | Con dominio verificado: `Entradas <entradas@<dominio>>`. Sin dominio: la dirección de prueba que permita Resend (solo envía a correos del equipo, ver §5) | No |
 | `CORS_ORIGINS` | api | `https://<proyecto>.vercel.app` (opcional: `https://app.<dominio>`) | No |
 | `RATE_LIMIT_RESERVAS_IP` | api | `30` reservas/min por IP; **≥ `100` en el entorno de demo** (la carrera sale de una sola IP) | No |

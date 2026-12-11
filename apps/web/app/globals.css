@@ -630,6 +630,8 @@ a.tarjeta-evento:focus-visible {
   align-items: flex-end;
   padding: var(--e-4);
   background-color: var(--c-gris-boton);
+  background-size: cover;
+  background-position: center;
   border-radius: 0;
 }
 
@@ -866,6 +868,10 @@ button.asiento.libre:hover {
   margin: 0;
 }
 
+.resumen > .mensaje {
+  margin-bottom: var(--e-3);
+}
+
 @media (min-width: 640px) {
   .resumen {
     margin-inline: 0;
@@ -1089,4 +1095,358 @@ select:disabled {
 
 .resultado.INVALIDA {
   background: var(--c-error);
+}
+
+/* ---------- Panel del organizador ---------- */
+
+.pagina-angosta {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.pagina-angosta.ancha {
+  max-width: 760px;
+}
+
+.pagina-organizador .seccion-cabecera {
+  align-items: center;
+  margin: var(--e-6) 0 var(--e-5);
+}
+
+.pagina-organizador h1 {
+  margin: 0;
+}
+
+.evento-mio {
+  display: grid;
+  justify-items: start;
+  gap: var(--e-3);
+}
+
+.evento-mio p,
+.evento-mio .mensaje {
+  margin: 0;
+}
+
+.evento-mio-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+}
+
+.evento-mio-cabecera h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.insignia {
+  padding: 0 var(--e-3);
+  border-radius: var(--r-full);
+  background: var(--c-fondo-alt);
+  color: var(--c-suave);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 1.8;
+}
+
+.insignia.PUBLICADO {
+  background: var(--c-ok-fondo);
+  color: var(--c-ok-texto);
+}
+
+.insignia.BORRADOR {
+  background: var(--c-aviso-fondo);
+  color: var(--c-aviso-texto);
+}
+
+.insignia.CANCELADO {
+  background: var(--c-error-fondo);
+  color: var(--c-error);
+}
+
+.ventas {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--e-3) var(--e-7);
+  margin: 0;
+}
+
+.ventas dt {
+  color: var(--c-suave);
+  font-size: var(--t-xs);
+}
+
+.ventas dd {
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ventas small {
+  color: var(--c-suave);
+  font-size: var(--t-xs);
+  font-weight: 400;
+}
+
+.acciones,
+.paginas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+.acciones {
+  margin-top: var(--e-3);
+}
+
+.paginas {
+  justify-content: center;
+  margin-top: var(--e-5);
+}
+
+fieldset.tarjeta {
+  min-width: 0;
+  margin: 0;
+}
+
+.pila-campos,
+.campos-dos {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.pila-campos legend {
+  float: left;
+  padding: 0;
+  font-size: var(--t-lg);
+  font-weight: 700;
+}
+
+.pila-campos p {
+  margin: 0;
+}
+
+.zona-campos {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  align-items: end;
+  gap: var(--e-3);
+  padding-bottom: var(--e-4);
+  border-bottom: 1px solid var(--c-borde);
+}
+
+.zona-nombre,
+.zona-pie {
+  grid-column: 1 / -1;
+}
+
+.zona-campos > label:nth-of-type(2) {
+  grid-column: 1 / -1;
+}
+
+.zona-pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-4);
+}
+
+/* Separador entre zonas del mapa: queda fijo al desplazar las filas a los lados. */
+.mapa-zona {
+  position: sticky;
+  left: 0;
+  margin: var(--e-4) 0 var(--e-2);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (min-width: 640px) {
+  .campos-dos {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ventas {
+    grid-template-columns: repeat(4, auto);
+  }
+
+  .zona-campos {
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+  }
+
+  .zona-nombre,
+  .zona-campos > label:nth-of-type(2) {
+    grid-column: auto;
+  }
+}
+
+/* ---------- Detalle del evento y fotos ---------- */
+
+/* Alto fijo: pasar de un afiche vertical a una foto horizontal no mueve la página. */
+.galeria-principal {
+  position: relative;
+  height: clamp(320px, 70vh, 640px);
+  overflow: hidden;
+  background: var(--c-fondo-alt);
+  border-radius: var(--r-md);
+}
+
+.galeria-principal img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Entera, sin recortar: los afiches llevan la fecha y los artistas en los bordes. */
+.galeria-foto {
+  object-fit: contain;
+}
+
+/* La misma foto desenfocada rellena los costados. La escala esconde el borde del filtro. */
+.galeria-fondo {
+  object-fit: cover;
+  filter: blur(24px) brightness(0.6);
+  transform: scale(1.15);
+}
+
+.galeria-tira {
+  display: flex;
+  gap: var(--e-2);
+  margin-top: var(--e-2);
+  padding: var(--e-1);
+  overflow-x: auto;
+}
+
+.galeria-tira button {
+  flex: none;
+  width: 96px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+}
+
+.galeria-tira button[aria-pressed='true'] {
+  border-color: var(--c-acento);
+}
+
+.galeria-tira img,
+.fotos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--c-fondo-alt);
+  border-radius: var(--e-1);
+}
+
+.detalle-columnas {
+  display: grid;
+  gap: var(--e-5);
+}
+
+.detalle-columnas h1 {
+  overflow-wrap: anywhere;
+}
+
+/* Respeta los saltos de línea que escribió el organizador. */
+.descripcion {
+  margin: var(--e-5) 0 0;
+  max-width: 65ch;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.precios {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0 0 var(--e-5);
+  padding: 0;
+  list-style: none;
+}
+
+.precios li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--e-4);
+}
+
+textarea.texto {
+  font-family: inherit;
+  font-size: var(--t-base);
+}
+
+.subida {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3) var(--e-4);
+}
+
+/* El <input type="file"> está oculto: el foco se muestra en su etiqueta. */
+.subida .boton {
+  position: relative;
+  cursor: pointer;
+}
+
+.subida .boton:focus-within {
+  box-shadow: var(--foco);
+}
+
+.subida .boton.deshabilitado {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mensaje p {
+  margin: 0;
+}
+
+.fotos {
+  display: grid;
+  gap: var(--e-4);
+  margin: var(--e-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fotos li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--e-2);
+  margin: 0;
+  padding: var(--e-3);
+}
+
+.fotos-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2) var(--e-4);
+}
+
+.fotos-acciones .enlace {
+  min-height: var(--toque-min);
+  font-size: var(--t-sm);
+}
+
+@media (min-width: 640px) {
+  .fotos {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .detalle-columnas {
+    grid-template-columns: 1fr 340px;
+    align-items: start;
+  }
+
+  .detalle-columnas aside {
+    margin-top: var(--e-6);
+  }
 }
