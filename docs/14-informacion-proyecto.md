@@ -290,9 +290,9 @@ stateDiagram-v2
 | `PENDIENTE_PAGO` | Reservada, esperando el pago (5 min) |
 | `PAGADA` | Pago confirmado, entradas emitidas |
 | `EXPIRADA` | Venció sin pagar |
-| `REEMBOLSO_REQUERIDO` | Pagó tarde y alguien ya tenía uno de sus asientos: no se vende a medias, se devuelve la plata |
+| `REEMBOLSO_REQUERIDO` | Pagó tarde y alguien ya tenía uno de sus asientos, o el evento se canceló: no se vende a medias, se devuelve la plata |
 | `REVISION_MANUAL` | El monto del webhook no coincide con el de la orden: lo revisa una persona |
-| `CANCELADA` | Cancelada |
+| `CANCELADA` | El organizador canceló el evento antes de que se pagara |
 
 ---
 
@@ -787,6 +787,7 @@ Ante una **partición de red** hay que elegir entre **Consistencia** y **Disponi
 - Catálogo: crear evento con una o varias zonas en una transacción, publicar, listar por ciudad, mapa REST, recintos.
 - Panel del organizador (`/organizador`): activar la cuenta, crear y publicar eventos, y ver las ventas.
 - Fotos y descripción del evento: subida directa a Cloudinary con permiso firmado y borrado por el Worker (ADR-0019).
+- Cancelar o eliminar eventos según tengan compras, sin carreras con las reservas; los que ya pasaron salen solos del inicio (ADR-0020).
 - Reserva atómica `POST /ordenes` con `Idempotency-Key` y `GET /ordenes/:id`.
 - Pago con el simulador + webhook firmado e idempotente, con los modos OK, RECHAZO, DUPLICAR, DEMORA y DESORDEN.
 - Worker: outbox → QR Ed25519 + PDF + email.

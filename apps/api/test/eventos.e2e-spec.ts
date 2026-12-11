@@ -287,6 +287,23 @@ describe('Eventos y mapa de asientos', () => {
       expect(item.estado).toBe('PUBLICADO');
     });
 
+    it('L-06: un evento que ya empezó no sale; con ?enCurso=true sí, durante 12 h', async () => {
+      const enCurso = await crearConEstado(fx.recintoB.id, 5, 'PUBLICADO');
+      const viejo = await crearConEstado(fx.recintoB.id, 5, 'PUBLICADO');
+      await prisma.evento.update({ where: { id: enCurso.id }, data: { inicio: enDias(-0.1), ventaInicio: enDias(-2) } });
+      await prisma.evento.update({ where: { id: viejo.id }, data: { inicio: enDias(-1), ventaInicio: enDias(-2) } });
+
+      const compra = ids((await listar({ ciudad: fx.ciudadB.slug }).expect(200)).body);
+      expect(compra).toContain(enB.id);
+      expect(compra).not.toContain(enCurso.id);
+      expect(compra).not.toContain(viejo.id);
+
+      const puerta = ids((await listar({ ciudad: fx.ciudadB.slug, enCurso: 'true' }).expect(200)).body);
+      expect(puerta).toEqual(expect.arrayContaining([enB.id, enCurso.id]));
+      expect(puerta).not.toContain(viejo.id);
+      await listar({ ciudad: fx.ciudadB.slug, enCurso: 'si' }).expect(400);
+    });
+
     it('L-03: ?estado=CANCELADO lista solo los cancelados', async () => {
       const res = await listar({ ciudad: fx.ciudadA.slug, estado: 'CANCELADO' }).expect(200);
       expect(ids(res.body)).toEqual([cancelado.id]);
@@ -555,6 +572,171 @@ describe('Eventos y mapa de asientos', () => {
       const evento = await crearConEstado(fx.recintoB.id, 60, 'CANCELADO');
       await publicar(fx.usuarios.organizadorA, evento.id).expect(409);
       expect(await estadoDe(evento.id)).toBe('CANCELADO');
+    });
+  });
+
+  describe('PATCH /eventos/:id/cancelar y DELETE /eventos/:id (ADR-0020)', () => {
+    type Usuario = { id: string; rol: Rol } | null;
+    const pedir = (metodo: 'patch' | 'delete', ruta: string, usuario: Usuario) => {
+      const req = request(app.getHttpServer())[metodo](ruta);
+      return usuario ? req.set('Authorization', `Bearer ${tokenDe(usuario)}`) : req;
+    };
+    const cancelar = (usuario: Usuario, id: string) => pedir('patch', `/eventos/${id}/cancelar`, usuario);
+    const eliminar = (usuario: Usuario, id: string) => pedir('delete', `/eventos/${id}`, usuario);
+
+    // A la venta: crearConEstado deja venta_inicio en el futuro.
+    const aLaVenta = async () => {
+      const { id } = await crearConEstado(fx.recintoB.id, 60, 'PUBLICADO');
+      await prisma.evento.update({ where: { id }, data: { ventaInicio: enDias(-1) } });
+      const asientos = await prisma.asiento.findMany({ where: { eventoId: id }, select: { id: true } });
+      return { id, asientos: asientos.map((a) => a.id) };
+    };
+    const reservar = (usuario: { id: string; rol: Rol }, eventoId: string, asientoId: string) =>
+      request(app.getHttpServer())
+        .post('/ordenes')
+        .set('Authorization', `Bearer ${tokenDe(usuario)}`)
+        .set('Idempotency-Key', randomUUID())
+        .send({ eventoId, asientoIds: [asientoId] });
+    const quedan = async (eventoId: string) => ({
+      evento: await prisma.evento.count({ where: { id: eventoId } }),
+      zonas: await prisma.zona.count({ where: { eventoId } }),
+      asientos: await prisma.asiento.count({ where: { eventoId } }),
+      imagenes: await prisma.eventoImagen.count({ where: { eventoId } }),
+    });
+
+    it('G-01: sin token → 401; COMPRADOR y VALIDADOR → 403; organizador ajeno → el mismo 404 que uno inexistente', async () => {
+      const { id } = await aLaVenta();
+      for (const accion of [cancelar, eliminar]) {
+        await accion(null, id).expect(401);
+        await accion(fx.usuarios.comprador, id).expect(403);
+        await accion(fx.usuarios.validador, id).expect(403);
+        const ajeno = await accion(fx.usuarios.organizadorB, id).expect(404);
+        const inexistente = await accion(fx.usuarios.organizadorB, randomUUID()).expect(404);
+        expect(ajeno.body).toEqual(inexistente.body);
+      }
+      expect(await prisma.evento.findUnique({ where: { id }, select: { estado: true } })).toEqual({ estado: 'PUBLICADO' });
+    });
+
+    it('G-02: eliminar un evento sin órdenes borra todo y encola el borrado de sus fotos', async () => {
+      const { id } = await aLaVenta();
+      const publicId = `yakache/eventos/${id}/${randomUUID()}`;
+      await prisma.eventoImagen.create({ data: { id: randomUUID(), eventoId: id, publicId, version: 1n, orden: 1 } });
+      await prisma.eventoValidador.create({ data: { eventoId: id, usuarioId: fx.usuarios.validador.id } });
+
+      await eliminar(fx.usuarios.organizadorA, id).expect(204);
+
+      expect(await quedan(id)).toEqual({ evento: 0, zonas: 0, asientos: 0, imagenes: 0 });
+      const encolados = { tipo: 'IMAGEN_ELIMINADA', payload: { path: ['publicId'], equals: publicId } };
+      expect(await prisma.outbox.count({ where: encolados })).toBe(1);
+      await prisma.outbox.deleteMany({ where: encolados });
+      await eliminar(fx.usuarios.organizadorA, id).expect(404);
+    });
+
+    it('G-02: el ADMIN elimina el borrador de otro organizador → 204', async () => {
+      const { id } = await crearConEstado(fx.recintoB.id, 60, 'BORRADOR');
+      await eliminar(fx.usuarios.admin, id).expect(204);
+      expect((await quedan(id)).evento).toBe(0);
+    });
+
+    it('G-02: 15.000 asientos (el límite) se eliminan', async () => {
+      const { id } = await crearConEstado(fx.recintoB.id, 60, 'BORRADOR', {
+        nombre: 'Campo',
+        precioCentavos: 1000,
+        filas: 100,
+        columnas: 150,
+      });
+      await eliminar(fx.usuarios.organizadorA, id).expect(204);
+      expect((await quedan(id)).asientos).toBe(0);
+    }, 20_000);
+
+    it('G-03: con una orden, aunque esté vencida, eliminar da 409 y no borra nada', async () => {
+      const { id, asientos } = await aLaVenta();
+      const [ana] = await fx.crearCompradores(1);
+      const { body } = await reservar(ana, id, asientos[0]).expect(201);
+      await prisma.orden.update({ where: { id: body.ordenId }, data: { estado: 'EXPIRADA' } });
+
+      const res = await eliminar(fx.usuarios.organizadorA, id).expect(409);
+
+      expect(res.body.codigo).toBe('EVENTO_CON_ORDENES');
+      expect(await quedan(id)).toMatchObject({ evento: 1, zonas: 1, asientos: asientos.length });
+    });
+
+    it('G-04: cancelar → sale del listado, no se puede reservar, la pendiente queda CANCELADA y la pagada no cambia', async () => {
+      const { id, asientos } = await aLaVenta();
+      const [ana, beto, carla] = await fx.crearCompradores(3);
+      const pendiente = (await reservar(ana, id, asientos[0]).expect(201)).body.ordenId;
+      const pagada = (await reservar(beto, id, asientos[1]).expect(201)).body.ordenId;
+      await prisma.orden.update({ where: { id: pagada }, data: { estado: 'PAGADA' } });
+
+      const res = await cancelar(fx.usuarios.organizadorA, id).expect(200);
+
+      expect(res.body).toEqual({ id, estado: 'CANCELADO' });
+      const estado = async (o: string) => (await prisma.orden.findUniqueOrThrow({ where: { id: o } })).estado;
+      expect(await estado(pendiente)).toBe('CANCELADA');
+      expect(await estado(pagada)).toBe('PAGADA');
+      expect((await reservar(carla, id, asientos[2]).expect(409)).body.codigo).toBe('EVENTO_NO_DISPONIBLE');
+      const lista = await request(app.getHttpServer()).get('/eventos').query({ ciudad: fx.ciudadB.slug, porPagina: 50 });
+      expect(lista.body.items.map((e: { id: string }) => e.id)).not.toContain(id);
+      await cancelar(fx.usuarios.organizadorA, id).expect(409);
+    });
+
+    it('G-05: un BORRADOR o un evento que ya empezó no se cancela → 409', async () => {
+      const borrador = await crearConEstado(fx.recintoB.id, 60, 'BORRADOR');
+      await cancelar(fx.usuarios.organizadorA, borrador.id).expect(409);
+      const { id } = await aLaVenta();
+      await prisma.evento.update({ where: { id }, data: { inicio: enDias(-0.1) } });
+      await cancelar(fx.usuarios.organizadorA, id).expect(409);
+    });
+
+    // Cualquiera puede ganar la carrera; lo que nunca puede pasar es una reserva
+    // viva en un evento cancelado, ni una orden de un evento borrado (o un 500).
+    it('G-06: 10 reservas mientras se cancela → ninguna orden queda PENDIENTE_PAGO', async () => {
+      for (let vuelta = 0; vuelta < 5; vuelta++) {
+        const { id, asientos } = await aLaVenta();
+        const compradores = await fx.crearCompradores(10);
+        const [cancelacion, ...reservas] = await Promise.all([
+          cancelar(fx.usuarios.organizadorA, id),
+          ...compradores.map((c, i) => reservar(c, id, asientos[i])),
+        ]);
+        expect(cancelacion.status).toBe(200);
+        for (const r of reservas) expect([201, 409]).toContain(r.status);
+        expect(await prisma.orden.count({ where: { eventoId: id, estado: 'PENDIENTE_PAGO' } })).toBe(0);
+        expect(await prisma.orden.count({ where: { eventoId: id } })).toBe(reservas.filter((r) => r.status === 201).length);
+      }
+    }, 30_000);
+
+    it('G-06: 10 reservas mientras se elimina → o se borra y todas dan 404, o gana una venta y da 409', async () => {
+      for (let vuelta = 0; vuelta < 5; vuelta++) {
+        const { id, asientos } = await aLaVenta();
+        const compradores = await fx.crearCompradores(10);
+        const [borrado, ...reservas] = await Promise.all([
+          eliminar(fx.usuarios.organizadorA, id),
+          ...compradores.map((c, i) => reservar(c, id, asientos[i])),
+        ]);
+        const codigos = [...new Set(reservas.map((r) => r.status))];
+        if (borrado.status === 204) expect(codigos).toEqual([404]);
+        else {
+          expect(borrado.status).toBe(409);
+          expect(codigos).toEqual([201]);
+        }
+      }
+    }, 30_000);
+
+    it('G-07: una reserva en curso hace esperar a la cancelación, que después la ve', async () => {
+      const { id, asientos } = await aLaVenta();
+      const [ana] = await fx.crearCompradores(1);
+      const orden = (await reservar(ana, id, asientos[0]).expect(201)).body.ordenId;
+      let termino = false;
+      let cancelacion!: Promise<unknown>;
+      await prisma.$transaction(async (tx) => {
+        // Lo que tiene tomado POST /ordenes antes del COMMIT.
+        await tx.$queryRaw`SELECT id FROM eventos WHERE id = ${id}::uuid FOR KEY SHARE`;
+        cancelacion = cancelar(fx.usuarios.organizadorA, id).expect(200).then(() => (termino = true));
+        await new Promise((r) => setTimeout(r, 400));
+        expect(termino).toBe(false);
+      });
+      await cancelacion;
+      expect((await prisma.orden.findUniqueOrThrow({ where: { id: orden } })).estado).toBe('CANCELADA');
     });
   });
 });

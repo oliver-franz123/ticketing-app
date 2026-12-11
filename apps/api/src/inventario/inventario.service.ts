@@ -62,6 +62,11 @@ export class InventarioService {
     return insertados;
   }
 
+  // Al eliminar un evento sin órdenes (ADR-0020). El llamador ya bloqueó el evento.
+  async eliminarGrilla(tx: Pick<Prisma.TransactionClient, '$executeRaw'>, eventoId: string): Promise<void> {
+    await tx.$executeRaw`DELETE FROM asientos WHERE evento_id = ${eventoId}::uuid`;
+  }
+
   // Toma los asientos para la orden, todo en UNA sentencia (doc 04 §4.1). Devuelve
   // los que consiguió: si son menos que los pedidos, el llamador hace ROLLBACK.
   // - estado LIBRE o RESERVADO vencido: expiración perezosa, no depende del job.

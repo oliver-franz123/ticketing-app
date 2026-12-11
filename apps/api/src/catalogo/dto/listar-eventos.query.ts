@@ -15,4 +15,10 @@ export class ListarEventosQuery extends PaginacionQuery {
   @IsOptional()
   @IsIn(ESTADOS_PUBLICOS, { message: `estado debe ser uno de: ${ESTADOS_PUBLICOS.join(', ')}` })
   estado: (typeof ESTADOS_PUBLICOS)[number] = EstadoEvento.PUBLICADO;
+
+  // Para la puerta: agrega los PUBLICADOS que empezaron hace poco. Sin esto, el
+  // listado solo trae lo que todavía se puede comprar (RN-09).
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  enCurso: 'true' | 'false' = 'false';
 }

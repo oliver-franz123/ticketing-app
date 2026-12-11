@@ -14,6 +14,7 @@ type EventoMio = {
   inicio: string;
   ventaInicio: string;
   estado: 'BORRADOR' | 'PUBLICADO' | 'CANCELADO' | 'FINALIZADO';
+  tieneOrdenes: boolean;
   recinto: { nombre: string };
   ciudad: { nombre: string };
   ventas: { total: number; vendidos: number; reservados: number; libres: number; recaudacionCentavos: number };
@@ -35,9 +36,10 @@ function MisEventos({ sesion }: { sesion: Sesion }) {
   const cargar = useCallback(async () => {
     setError(null);
     try {
-      setDatos(
-        await api<Pagina>(`/eventos/mios?pagina=${pagina}&porPagina=${POR_PAGINA}`, { token: sesion.token }),
-      );
+      const nuevos = await api<Pagina>(`/eventos/mios?pagina=${pagina}&porPagina=${POR_PAGINA}`, { token: sesion.token });
+      // Se eliminó el último de esta página: a la anterior.
+      if (nuevos.items.length === 0 && pagina > 1) setPagina(pagina - 1);
+      else setDatos(nuevos);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : 'No se pudieron cargar tus eventos');
     }
@@ -74,7 +76,7 @@ function MisEventos({ sesion }: { sesion: Sesion }) {
         </p>
       )}
       {datos?.items.map((e) => (
-        <TarjetaMia key={e.id} evento={e} token={sesion.token} alPublicar={cargar} />
+        <TarjetaMia key={e.id} evento={e} token={sesion.token} alCambiar={cargar} />
       ))}
 
       {paginas > 1 && (
@@ -94,31 +96,68 @@ function MisEventos({ sesion }: { sesion: Sesion }) {
   );
 }
 
-function TarjetaMia({ evento, token, alPublicar }: { evento: EventoMio; token: string; alPublicar: () => Promise<void> }) {
-  const [confirmando, setConfirmando] = useState(false);
+type Accion = 'publicar' | 'cancelar' | 'eliminar';
+
+// Las tres no tienen vuelta atrás: se confirman con un texto que dice qué pasa.
+const ACCIONES: Record<Accion, { metodo: 'PATCH' | 'DELETE'; ruta: string; boton: string; si: string; aviso: string }> = {
+  publicar: {
+    metodo: 'PATCH',
+    ruta: '/publicar',
+    boton: 'Publicar',
+    si: 'Sí, publicar',
+    aviso: 'Al publicar, el evento aparece en la web y ya no se puede volver a borrador. ¿Publicar ahora?',
+  },
+  cancelar: {
+    metodo: 'PATCH',
+    ruta: '/cancelar',
+    boton: 'Cancelar evento',
+    si: 'Sí, cancelar el evento',
+    aviso:
+      'Deja de venderse y sale de la web. Las compras se conservan, pero los reembolsos los gestionas tú por fuera del sistema. No se puede deshacer. ¿Cancelar el evento?',
+  },
+  eliminar: {
+    metodo: 'DELETE',
+    ruta: '',
+    boton: 'Eliminar',
+    si: 'Sí, eliminar',
+    aviso: 'Se borran el evento, sus asientos y sus fotos. No se puede deshacer. ¿Eliminar?',
+  },
+};
+
+function TarjetaMia({ evento, token, alCambiar }: { evento: EventoMio; token: string; alCambiar: () => Promise<void> }) {
+  const [confirmando, setConfirmando] = useState<Accion | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { ventas } = evento;
+  const paso = evento.estado === 'PUBLICADO' && Date.parse(evento.inicio) <= Date.now();
 
-  async function publicar() {
+  // Con compras o reservas no se puede eliminar; si ya pasó, tampoco cancelar.
+  const acciones: Accion[] = [
+    ...(evento.estado === 'BORRADOR' ? (['publicar'] as const) : []),
+    ...(evento.estado === 'PUBLICADO' && !paso && evento.tieneOrdenes ? (['cancelar'] as const) : []),
+    ...(evento.tieneOrdenes ? [] : (['eliminar'] as const)),
+  ];
+
+  async function ejecutar(accion: Accion) {
+    const { metodo, ruta } = ACCIONES[accion];
     setEnviando(true);
     setError(null);
     try {
-      await api(`/eventos/${evento.id}/publicar`, { metodo: 'PATCH', token });
-      await alPublicar();
-      setConfirmando(false);
+      await api(`/eventos/${evento.id}${ruta}`, { metodo, token });
     } catch (e) {
-      setError(e instanceof ErrorApi ? e.message : 'No se pudo publicar');
-    } finally {
-      setEnviando(false);
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo completar la acción');
     }
+    // También si falló: otra pestaña o una compra pudo cambiar lo que se puede hacer.
+    await alCambiar();
+    setConfirmando(null);
+    setEnviando(false);
   }
 
   return (
     <article className="tarjeta evento-mio">
       <div className="evento-mio-cabecera">
         <h2>{evento.titulo}</h2>
-        <span className={`insignia ${evento.estado}`}>{ESTADO[evento.estado]}</span>
+        <span className={`insignia ${paso ? 'FINALIZADO' : evento.estado}`}>{paso ? 'Ya pasó' : ESTADO[evento.estado]}</span>
       </div>
       <ul className="meta">
         <li>
@@ -171,20 +210,24 @@ function TarjetaMia({ evento, token, alPublicar }: { evento: EventoMio; token: s
           </Link>
         )}
       </div>
-      {evento.estado === 'BORRADOR' && !confirmando && (
-        <button className="boton" onClick={() => setConfirmando(true)}>
-          Publicar
-        </button>
-      )}
-      {evento.estado === 'BORRADOR' && confirmando && (
-        <div className="mensaje aviso">
-          <p>Al publicar, el evento aparece en la web y ya no se puede volver a borrador. ¿Publicar ahora?</p>
-          <div className="acciones">
-            <button className="boton" disabled={enviando} onClick={publicar}>
-              {enviando ? 'Publicando…' : 'Sí, publicar'}
+      {!confirmando && acciones.length > 0 && (
+        <div className="acciones">
+          {acciones.map((a) => (
+            <button key={a} className={a === 'publicar' ? 'boton' : 'boton secundario'} onClick={() => setConfirmando(a)}>
+              {ACCIONES[a].boton}
             </button>
-            <button className="boton secundario" disabled={enviando} onClick={() => setConfirmando(false)}>
-              Cancelar
+          ))}
+        </div>
+      )}
+      {confirmando && (
+        <div className="mensaje aviso">
+          <p>{ACCIONES[confirmando].aviso}</p>
+          <div className="acciones">
+            <button className="boton" disabled={enviando} onClick={() => ejecutar(confirmando)}>
+              {enviando ? 'Un momento…' : ACCIONES[confirmando].si}
+            </button>
+            <button className="boton secundario" disabled={enviando} onClick={() => setConfirmando(null)}>
+              Volver
             </button>
           </div>
         </div>

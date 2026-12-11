@@ -16,21 +16,22 @@ export type EventoListado = {
   portada: string | null;
 };
 
-// Eventos PUBLICADOS de una ciudad (RF-10). Lo usan el inicio y el validador.
-export function useEventos(ciudad: string) {
+// Eventos PUBLICADOS de una ciudad (RF-10). El inicio pide los que se pueden
+// comprar; el validador, también los que ya empezaron (enCurso).
+export function useEventos(ciudad: string, enCurso = false) {
   const [eventos, setEventos] = useState<EventoListado[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let vigente = true;
     setEventos(null);
     setError(null);
-    api<{ items: EventoListado[] }>(`/eventos?ciudad=${encodeURIComponent(ciudad)}&porPagina=50`)
+    api<{ items: EventoListado[] }>(`/eventos?ciudad=${encodeURIComponent(ciudad)}&porPagina=50${enCurso ? '&enCurso=true' : ''}`)
       .then((r) => vigente && setEventos(r.items))
       .catch((e) => vigente && setError(e instanceof ErrorApi ? e.message : 'No se pudo cargar la lista'));
     return () => {
       vigente = false;
     };
-  }, [ciudad]);
+  }, [ciudad, enCurso]);
   return { eventos, error };
 }
 

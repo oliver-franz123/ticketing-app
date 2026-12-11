@@ -29,7 +29,7 @@
 |---|---|---|
 | `POST /auth/registro` · `POST /auth/login` | público | 201 / 200 `{token}` · 400 (validación) · 409 en el registro · 401 en el login |
 | `GET /ciudades` | público | 200 |
-| `GET /eventos?ciudad=cochabamba&estado=PUBLICADO&pagina=1&porPagina=20` | público | 200 `{items, pagina, porPagina, total}` (cache 30 s). `estado` admite PUBLICADO (por defecto), FINALIZADO o CANCELADO; BORRADOR → 400 |
+| `GET /eventos?ciudad=cochabamba&estado=PUBLICADO&pagina=1&porPagina=20` | público | 200 `{items, pagina, porPagina, total}` (cache 30 s). `estado` admite PUBLICADO (por defecto), FINALIZADO o CANCELADO; BORRADOR → 400. Los PUBLICADOS que ya empezaron no salen; con `enCurso=true` sí, durante 12 h (para la puerta) |
 | `GET /eventos/:id` | público | 200 `{id, titulo, descripcion, inicio, ventaInicio, estado, recinto, ciudad, zonas, imagenes: [{id, miniatura, grande}]}` · 404 si no existe **o es BORRADOR** |
 | `GET /eventos/:id/imagenes` · `PUT /eventos/:id/imagenes/orden` `{ids}` | organizador (dueño) o admin | 200 `{titulo, maximo, items}` · 404 si es ajeno · 409 si la lista no coincide con la guardada |
 | `POST /eventos/:id/imagenes/permiso` | organizador (dueño) o admin | 200 `{imagenId, url, campos}` para subir directo a Cloudinary · 409 con 9 imágenes · 503 sin `CLOUDINARY_URL` |
@@ -48,6 +48,8 @@
 | `GET /eventos/mios?pagina=1&porPagina=20` | organizador (los suyos) o admin (todos) | 200 `{items, pagina, porPagina, total}` en cualquier estado, con `ventas: {total, vendidos, reservados, libres, recaudacionCentavos}` |
 | `POST /eventos` `{titulo, recintoId, inicio, ventaInicio, zonas: [{nombre, precioCentavos, filas, columnas}]}` | organizador o admin | 201: evento BORRADOR + de 1 a 10 zonas + asientos LIBRE, en una transacción. Las filas siguen de una zona a la otra · 400 (validación, recinto inexistente, más de 15.000 asientos en total) · 403 (un organizador a nombre de otro) |
 | `PATCH /eventos/:id/publicar` | organizador (dueño) o admin | 200 `{id, estado: "PUBLICADO"}`: BORRADOR → PUBLICADO sin vuelta atrás (congela el mapa) · 404 si no existe **o es de otro organizador** (mismo mensaje) · 409 si ya no está en BORRADOR |
+| `PATCH /eventos/:id/cancelar` | organizador (dueño) o admin | 200 `{id, estado: "CANCELADO"}`; las órdenes PENDIENTE_PAGO pasan a CANCELADA · 404 como en publicar · 409 si no está PUBLICADO o ya empezó |
+| `DELETE /eventos/:id` | organizador (dueño) o admin | 204: borra el evento, sus zonas, asientos y fotos · 404 como en publicar · 409 `EVENTO_CON_ORDENES` si tuvo alguna orden |
 
 **Auth y enumeración de usuarios (T9):**
 - **Login:** responde lo mismo, `401 {"message": "Email o contraseña incorrectos"}`, cuando el email no existe y cuando la contraseña está mal. Si el email no existe, se verifica igual contra un hash señuelo de argon2id, para que el tiempo de respuesta no delate qué emails están registrados.

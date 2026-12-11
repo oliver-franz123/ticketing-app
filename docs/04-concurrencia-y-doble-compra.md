@@ -34,7 +34,7 @@ stateDiagram-v2
     PENDIENTE_PAGO --> PAGADA: webhook OK y re-captura de TODOS sus asientos
     PENDIENTE_PAGO --> PENDIENTE_PAGO: pago rechazado (pagos.estado = FALLIDO), puede reintentar
     PENDIENTE_PAGO --> EXPIRADA: vence sin pago (job, o la propia reserva del usuario)
-    PENDIENTE_PAGO --> CANCELADA: el usuario cancela
+    PENDIENTE_PAGO --> CANCELADA: el usuario cancela, o el organizador cancela el evento
     PENDIENTE_PAGO --> REEMBOLSO_REQUERIDO: webhook OK pero falta algún asiento
     PENDIENTE_PAGO --> REVISION_MANUAL: monto o moneda no coinciden
     EXPIRADA --> PAGADA: pago tardío y re-captura de TODOS sus asientos
@@ -43,6 +43,7 @@ stateDiagram-v2
     PAGADA --> [*]
     REEMBOLSO_REQUERIDO --> [*]
     REVISION_MANUAL --> [*]
+    CANCELADA --> REEMBOLSO_REQUERIDO: llega el pago de un evento cancelado
     CANCELADA --> [*]
 ```
 

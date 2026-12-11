@@ -180,6 +180,40 @@ describe('Pagos: webhook del simulador', () => {
       orderBy: { creadoEn: 'asc' },
     });
 
+  describe('P-09: el organizador cancela el evento mientras se paga (ADR-0020)', () => {
+    const cancelar = (eventoId: string) =>
+      request(url)
+        .patch(`/eventos/${eventoId}/cancelar`)
+        .set('Authorization', `Bearer ${tokenDe(fx.usuarios.organizadorA)}`)
+        .expect(200);
+
+    it.each([
+      ['PENDIENTE_PAGO → CANCELADA', false],
+      ['EXPIRADA antes de cancelar (se podría re-capturar)', true],
+    ])('orden %s: el pago queda CONFIRMADO, sin entradas, y la orden en REEMBOLSO_REQUERIDO', async (_caso, expirada) => {
+      const evento = await eventoALaVenta();
+      const [ana] = await fx.crearCompradores(1);
+      const orden = await reservar(ana, evento.id, evento.asientos.slice(0, 2));
+      const referencia = await pagoEnProceso(orden);
+      if (expirada) {
+        await vencer(orden);
+        await prisma.orden.update({ where: { id: orden.ordenId }, data: { estado: 'EXPIRADA' } });
+      }
+      await cancelar(evento.id);
+
+      expect(await enviar(webhook(orden, referencia))).toBe(200);
+
+      const final = await estadoDe(orden);
+      expect(final).toMatchObject({
+        orden: 'REEMBOLSO_REQUERIDO',
+        pagos: [{ estado: 'CONFIRMADO' }],
+        entradas: 0,
+        outbox: [{ tipo: 'REEMBOLSO_REQUERIDO' }],
+      });
+      expect(final.asientos.map((a) => a.estado)).toEqual(['LIBRE', 'LIBRE']);
+    });
+  });
+
   describe('P-01: webhook duplicado', () => {
     it('el mismo webhook ×5 en paralelo → 5 × 200, 1 registro y la orden PAGADA una sola vez', async () => {
       const evento = await eventoALaVenta();

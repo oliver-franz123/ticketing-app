@@ -41,6 +41,7 @@ flowchart BT
 | P-06 | Monto del webhook ≠ total de la orden | REVISION_MANUAL. 0 entradas |
 | P-07 | Dos eventos distintos con la misma `referencia_externa` | 1 pago, 1 conjunto de entradas |
 | P-08 | Arranque con `STRIPE_SECRET_KEY=sk_live_...` | La API **se niega a arrancar** |
+| P-09 | El organizador cancela el evento mientras se paga (orden PENDIENTE_PAGO o ya EXPIRADA) | REEMBOLSO_REQUERIDO. Pago CONFIRMADO, 0 entradas y asientos LIBRES |
 
 ### 2.3 Outbox, cola y Worker
 | ID | Escenario | Resultado esperado |
@@ -121,6 +122,10 @@ En `apps/api/test/eventos.e2e-spec.ts` (Postgres real). Las fechas de los tests 
 | E-12 | El ORGANIZADOR B publica el de A / id inexistente / id que no es UUID | El mismo 404 / 404 / 400. Sigue BORRADOR |
 | E-13 | Publicar dos veces / dos `PATCH` concurrentes / publicar un CANCELADO | 409 / exactamente un 200 y un 409 / 409 |
 | E-14 | Evento con dos zonas / dos zonas que juntas pasan de 15.000 asientos | 201, las filas siguen de una zona a la otra y cada una tiene su precio / 400 |
+| L-06 | Un evento que ya empezó | No sale en `GET /eventos`. Con `?enCurso=true` sale durante 12 h |
+| G-01..G-05 | Cancelar y eliminar eventos: permisos, borrado completo (también con 15.000 asientos), 409 si tuvo órdenes, órdenes pendientes CANCELADAS, 409 si es BORRADOR o ya empezó | Ver el test |
+| G-06 | **10 reservas en paralelo con la cancelación / con la eliminación** (5 vueltas) | Ninguna orden queda PENDIENTE_PAGO / o se borra y todas dan 404, o da 409 y todas reservan. Nunca un 500 |
+| G-07 | Cancelar con una reserva a medio confirmar | Espera a que termine y la deja CANCELADA |
 | R-01..R-03 | `POST /recintos`: permisos, nombre repetido en la ciudad, ciudad inexistente | 401 y 403 / 409 / 400 |
 | P-01..P-04 | `GET /eventos/mios`: permisos, cada organizador ve solo lo suyo, el ADMIN ve todo. Recaudación con el precio congelado y reserva vencida contada como libre | Ver el test |
 | I-01..I-10 | Imágenes (`imagenes.e2e-spec.ts`): permisos, firma falsa o de otro evento, registro repetido, **12 registros a la vez → exactamente 9**, ordenar, borrar por el outbox, no frenar una venta en curso y API sin `CLOUDINARY_URL` | Ver el test |

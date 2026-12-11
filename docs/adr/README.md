@@ -26,5 +26,6 @@ Cada ADR documenta **una** decisión: el contexto, las opciones, la decisión to
 | [0017](0017-worker-consume-outbox-sin-bullmq.md) | El Worker consume el outbox con SKIP LOCKED + lease; BullMQ diferido | Aceptado |
 | [0018](0018-organizador-por-autoservicio.md) | Un COMPRADOR activa su cuenta de ORGANIZADOR por autoservicio | Aceptado |
 | [0019](0019-imagenes-en-cloudinary.md) | Imágenes de eventos en Cloudinary con subida directa firmada | Aceptado |
+| [0020](0020-cancelar-y-eliminar-eventos.md) | Ocultar los eventos pasados, cancelar los que tienen órdenes y eliminar los que no | Aceptado |
 
 Plantilla: [`plantilla.md`](plantilla.md)

@@ -28,6 +28,7 @@ interface OrdenFila {
   estado: string;
   total_centavos: bigint;
   moneda: string;
+  evento_id: string;
 }
 
 interface OrdenAPagar {
@@ -46,8 +47,9 @@ const ordenNoPagable = () =>
     message: 'La orden ya no se puede pagar',
   });
 
-// Estados desde los que un pago exitoso puede confirmar la orden (doc 04 §1).
-const ESTADOS_COBRABLES = ['PENDIENTE_PAGO', 'EXPIRADA'];
+// Estados en los que un pago exitoso cambia la orden (doc 04 §1). Desde CANCELADA
+// (el organizador canceló el evento) nunca se confirma: va a reembolso.
+const ESTADOS_COBRABLES = ['PENDIENTE_PAGO', 'EXPIRADA', 'CANCELADA'];
 
 // Órdenes y Pagos (doc 03 §4): dueño de pagos y webhook_eventos. Solo ve
 // EventoPagoNormalizado: las reglas valen igual para el simulador, Stripe o el
@@ -188,7 +190,7 @@ export class PagosService {
     // 3. Serializa los webhooks de la misma orden (dos eventos distintos del
     // mismo cobro, P-07). Orden de bloqueo: orden → asientos (ORDER BY id).
     const [orden] = await tx.$queryRaw<OrdenFila[]>`
-      SELECT estado, total_centavos, moneda FROM ordenes
+      SELECT estado, total_centavos, moneda, evento_id FROM ordenes
       WHERE id = ${evento.ordenId}::uuid
       FOR UPDATE`;
 
@@ -214,10 +216,18 @@ export class PagosService {
     if (evento.montoCentavos !== orden.total_centavos || evento.moneda !== orden.moneda) {
       await tx.$executeRaw`
         UPDATE ordenes SET estado = 'REVISION_MANUAL'
-        WHERE id = ${evento.ordenId}::uuid AND estado IN ('PENDIENTE_PAGO', 'EXPIRADA')`;
+        WHERE id = ${evento.ordenId}::uuid AND estado IN ('PENDIENTE_PAGO', 'EXPIRADA', 'CANCELADA')`;
       await confirmarPago();
       return 'REVISION_MANUAL';
     }
+
+    // Evento cancelado mientras se pagaba (ADR-0020): se cobró algo que ya no
+    // existe. Se mira el evento además de la orden porque una orden EXPIRADA
+    // también se podría re-capturar. Sentencia aparte, después del bloqueo de la
+    // orden: si una cancelación nos hizo esperar, aquí ya se ve.
+    const [{ cancelado }] = await tx.$queryRaw<{ cancelado: boolean }[]>`
+      SELECT estado = 'CANCELADO' AS cancelado FROM eventos WHERE id = ${orden.evento_id}::uuid`;
+    if (cancelado || orden.estado === 'CANCELADA') return this.pedirReembolso(tx, evento.ordenId, confirmarPago);
 
     return this.confirmarOrden(tx, evento.ordenId, confirmarPago);
   }
@@ -255,13 +265,21 @@ export class PagosService {
       return 'PAGADA';
     }
 
-    // Faltó alguno: ningún asiento queda VENDIDO a medias. El cobro existe,
-    // así que la orden pasa a REEMBOLSO_REQUERIDO y se liberan los asientos
-    // que todavía eran suyos.
+    // Faltó alguno: ningún asiento queda VENDIDO a medias.
     await tx.$executeRaw`ROLLBACK TO SAVEPOINT recaptura`;
+    return this.pedirReembolso(tx, ordenId, confirmarPago);
+  }
+
+  // El cobro existe pero no hay qué entregar: la orden queda para gestión manual
+  // y se liberan los asientos que todavía eran suyos.
+  private async pedirReembolso(
+    tx: Prisma.TransactionClient,
+    ordenId: string,
+    confirmarPago: () => Promise<number>,
+  ): Promise<ResultadoWebhook> {
     await tx.$executeRaw`
       UPDATE ordenes SET estado = 'REEMBOLSO_REQUERIDO'
-      WHERE id = ${ordenId}::uuid AND estado IN ('PENDIENTE_PAGO', 'EXPIRADA')`;
+      WHERE id = ${ordenId}::uuid AND estado IN ('PENDIENTE_PAGO', 'EXPIRADA', 'CANCELADA')`;
     await confirmarPago();
     await this.inventario.liberarDeOrden(tx, ordenId);
     await registrarEnOutbox(tx, 'REEMBOLSO_REQUERIDO', { ordenId });

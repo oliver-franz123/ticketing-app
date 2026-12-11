@@ -15,7 +15,7 @@ type Mapa = {
   asientos: Asiento[];
 };
 
-type Evento = { inicio: string; ventaInicio: string };
+type Evento = { inicio: string; ventaInicio: string; estado: string };
 
 const MAX_ASIENTOS = 6; // límite por orden (doc 02)
 const REFRESCO_MS = 5000; // sin WebSocket en la demo: polling (doc 05 §3, respaldo)
@@ -77,7 +77,9 @@ export default function MapaEvento() {
   // Se recalcula con cada refresco del mapa: al llegar la hora, el botón aparece solo.
   const ventaCerrada = !evento
     ? null
-    : Date.parse(evento.ventaInicio) > Date.now()
+    : evento.estado === 'CANCELADO'
+      ? 'Este evento se canceló.'
+      : Date.parse(evento.ventaInicio) > Date.now()
       ? `La venta abre el ${formatearFecha(evento.ventaInicio)}`
       : Date.parse(evento.inicio) <= Date.now()
         ? 'La venta cerró: el evento ya empezó.'

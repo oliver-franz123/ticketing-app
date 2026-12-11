@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma, Rol } from '@entradas/db';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { InventarioService } from '../inventario/inventario.service';
+import { registrarEnOutbox } from '../outbox/registrar';
 import { PrismaService } from '../prisma/prisma.service';
 import { aNumero } from './a-numero';
 import type { CrearEventoDto } from './dto/crear-evento.dto';
@@ -10,6 +11,9 @@ import type { PaginacionQuery } from './dto/paginacion.query';
 import { EstadoEvento, ESTADOS_PUBLICOS } from './estados-evento';
 import { ImagenesService } from './imagenes/imagenes.service';
 import { resolverOrganizador } from './resolver-organizador';
+
+// Un evento no tiene hora de fin: hasta 12 h después del inicio se sigue validando en la puerta.
+const MARGEN_EN_CURSO_MS = 12 * 60 * 60 * 1000;
 
 @Injectable()
 export class EventosService {
@@ -102,10 +106,72 @@ export class EventosService {
     throw new ConflictException('El evento ya no está en BORRADOR');
   }
 
+  // RF-26 (ADR-0020). Las órdenes pendientes pasan a CANCELADA en la misma
+  // transacción; las pagadas no se tocan (el reembolso es manual). Los asientos
+  // reservados no hace falta liberarlos: el evento ya no se vende.
+  async cancelar(usuario: UsuarioAutenticado, id: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const evento = await this.bloquear(tx, usuario, id);
+      if (evento.estado !== EstadoEvento.PUBLICADO) {
+        throw new ConflictException('Solo se puede cancelar un evento publicado');
+      }
+      if (evento.empezo) throw new ConflictException('El evento ya empezó: no se puede cancelar');
+      await tx.evento.update({ where: { id }, data: { estado: EstadoEvento.CANCELADO } });
+      await tx.orden.updateMany({ where: { eventoId: id, estado: 'PENDIENTE_PAGO' }, data: { estado: 'CANCELADA' } });
+    });
+    return { id, estado: EstadoEvento.CANCELADO };
+  }
+
+  // RF-27 (ADR-0020). Con una sola orden, aunque esté vencida, no se borra nada.
+  // Las FK son RESTRICT: si algo se escapara, la base lo rechaza. Las fotos se
+  // borran de Cloudinary por el outbox (ADR-0019).
+  async eliminar(usuario: UsuarioAutenticado, id: string) {
+    await this.prisma.$transaction(
+      async (tx) => {
+        await this.bloquear(tx, usuario, id);
+        if (await tx.orden.findFirst({ where: { eventoId: id }, select: { id: true } })) {
+          throw new ConflictException({
+            statusCode: 409,
+            error: 'Conflict',
+            codigo: 'EVENTO_CON_ORDENES',
+            message: 'El evento tiene compras o reservas: no se puede eliminar',
+          });
+        }
+        const imagenes = await tx.eventoImagen.findMany({ where: { eventoId: id }, select: { publicId: true } });
+        for (const { publicId } of imagenes) await registrarEnOutbox(tx, 'IMAGEN_ELIMINADA', { publicId });
+        await tx.eventoImagen.deleteMany({ where: { eventoId: id } });
+        await tx.eventoValidador.deleteMany({ where: { eventoId: id } });
+        await this.inventario.eliminarGrilla(tx, id);
+        await tx.zona.deleteMany({ where: { eventoId: id } });
+        await tx.evento.delete({ where: { id } });
+      },
+      // Hasta 15.000 asientos.
+      { timeout: 15_000 },
+    );
+  }
+
+  // FOR UPDATE y no FOR NO KEY UPDATE: tiene que chocar con el FOR KEY SHARE de
+  // POST /ordenes. Así espera a las reservas en curso (y las ve al seguir), y las
+  // que llegan después esperan y leen el estado nuevo. Ajeno = 404, como publicar.
+  private async bloquear(tx: Prisma.TransactionClient, usuario: UsuarioAutenticado, id: string) {
+    const [evento] = await tx.$queryRaw<{ organizador_id: string; estado: string; empezo: boolean }[]>`
+      SELECT organizador_id, estado, inicio <= now() AS empezo FROM eventos WHERE id = ${id}::uuid FOR UPDATE`;
+    if (!evento || (usuario.rol !== Rol.ADMIN && evento.organizador_id !== usuario.id)) {
+      throw new NotFoundException('Evento no encontrado');
+    }
+    return evento;
+  }
+
   // RF-10: por ciudad (slug) y estado, por fecha. Usa los índices eventos(estado, inicio)
   // y recintos(ciudad_id). Desempate por id para que la paginación sea estable.
-  async listar({ ciudad, estado, pagina, porPagina }: ListarEventosQuery) {
-    const where = { estado, recinto: { ciudad: { slug: ciudad } } };
+  // Los PUBLICADOS que ya empezaron no salen: no se pueden comprar (RN-09).
+  async listar({ ciudad, estado, enCurso, pagina, porPagina }: ListarEventosQuery) {
+    const desde = new Date(Date.now() - (enCurso === 'true' ? MARGEN_EN_CURSO_MS : 0));
+    const where = {
+      estado,
+      recinto: { ciudad: { slug: ciudad } },
+      ...(estado === EstadoEvento.PUBLICADO && { inicio: { gt: desde } }),
+    };
     const [eventos, total] = await this.prisma.$transaction([
       this.prisma.evento.findMany({
         where,
@@ -142,8 +208,8 @@ export class EventosService {
       this.prisma.evento.findMany({
         where,
         // Por estado, en orden alfabético: los BORRADOR quedan primero, que son
-        // los que esperan una acción.
-        orderBy: [{ estado: 'asc' }, { inicio: 'asc' }, { id: 'asc' }],
+        // los que esperan una acción. Los que ya pasaron, al final de su grupo.
+        orderBy: [{ estado: 'asc' }, { inicio: 'desc' }, { id: 'asc' }],
         skip: (pagina - 1) * porPagina,
         take: porPagina,
         select: {
@@ -154,6 +220,7 @@ export class EventosService {
           estado: true,
           recinto: { select: { id: true, nombre: true, ciudad: { select: { slug: true, nombre: true } } } },
           imagenes: { orderBy: { orden: 'asc' }, take: 1 },
+          ordenes: { select: { id: true }, take: 1 },
         },
       }),
       this.prisma.evento.count({ where }),
@@ -164,11 +231,13 @@ export class EventosService {
       eventoId,
       { ...r, recaudacionCentavos: aNumero(recaudacionCentavos) },
     ]));
-    const items = eventos.map(({ recinto: { ciudad, ...recinto }, imagenes, ...evento }) => ({
+    const items = eventos.map(({ recinto: { ciudad, ...recinto }, imagenes, ordenes, ...evento }) => ({
       ...evento,
       recinto,
       ciudad,
       portada: this.portada(imagenes),
+      // Con órdenes (aunque sean vencidas) no se puede eliminar.
+      tieneOrdenes: ordenes.length > 0,
       ventas: porEvento.get(evento.id) ?? { total: 0, vendidos: 0, reservados: 0, libres: 0, recaudacionCentavos: 0 },
     }));
     return { items, pagina, porPagina, total };

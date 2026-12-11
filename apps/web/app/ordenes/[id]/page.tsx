@@ -158,15 +158,22 @@ export default function PaginaOrden() {
           <span className="estado-icono">
             <IconoAlerta />
           </span>
-          <h2>Tu pago llegó tarde</h2>
+          <h2>No pudimos darte tus entradas</h2>
           <p>
-            El pago se confirmó cuando tu reserva ya había vencido y otra persona tomó esos asientos. No se emitieron
-            entradas y tu orden quedó registrada para el reembolso.
+            El pago se confirmó cuando otra persona ya tenía esos asientos o el evento se había cancelado. No se
+            emitieron entradas y tu orden quedó registrada para el reembolso.
           </p>
         </section>
       )}
 
-      {orden && !['PENDIENTE_PAGO', 'PAGADA', 'EXPIRADA', 'REEMBOLSO_REQUERIDO'].includes(orden.estado) && (
+      {orden?.estado === 'CANCELADA' && (
+        <p className="mensaje aviso" role="status">
+          El organizador canceló el evento y tu reserva quedó sin efecto. Si llegaste a pagar, tu orden pasará a
+          reembolso.
+        </p>
+      )}
+
+      {orden && !['PENDIENTE_PAGO', 'PAGADA', 'EXPIRADA', 'REEMBOLSO_REQUERIDO', 'CANCELADA'].includes(orden.estado) && (
         <p className="mensaje aviso">Estado de la orden: {orden.estado}. Si tienes dudas, contáctanos.</p>
       )}
 

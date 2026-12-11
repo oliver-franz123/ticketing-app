@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { Rol } from '@entradas/db';
 import { Publico, Roles, UsuarioActual } from '../auth/decoradores';
 import type { UsuarioAutenticado } from '../auth/tipos';
@@ -40,6 +40,21 @@ export class EventosController {
   @Patch(':id/publicar')
   publicar(@UsuarioActual() usuario: UsuarioAutenticado, @Param('id', ParseUUIDPipe) id: string) {
     return this.eventos.publicar(usuario, id);
+  }
+
+  // PUBLICADO → CANCELADO, sin vuelta atrás (ADR-0020). Mismos permisos que publicar.
+  @Roles(Rol.ORGANIZADOR, Rol.ADMIN)
+  @Patch(':id/cancelar')
+  cancelar(@UsuarioActual() usuario: UsuarioAutenticado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.eventos.cancelar(usuario, id);
+  }
+
+  // Solo si nunca tuvo órdenes: con historial de compras se cancela, no se borra.
+  @Roles(Rol.ORGANIZADOR, Rol.ADMIN)
+  @Delete(':id')
+  @HttpCode(204)
+  eliminar(@UsuarioActual() usuario: UsuarioAutenticado, @Param('id', ParseUUIDPipe) id: string) {
+    return this.eventos.eliminar(usuario, id);
   }
 
   // Detalle (RF-11). Va después de 'mios' para que no lo tape.

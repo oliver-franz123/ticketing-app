@@ -67,10 +67,13 @@ export class OrdenesService {
       async (tx) => {
         // A. El evento tiene que estar a la venta. Un BORRADOR da el mismo 404
         // que un id inexistente, como en el mapa. RN-09 con now() de Postgres,
-        // nunca con la hora de la API.
+        // nunca con la hora de la API. FOR KEY SHARE: el mismo bloqueo que toma la FK
+        // al insertar la orden, pero antes de leer el estado. Las ventas no se frenan
+        // entre sí; solo esperan a quien cancela o elimina el evento (ADR-0020).
         const [evento] = await tx.$queryRaw<EventoALaVenta[]>`
           SELECT estado, venta_inicio <= now() AS venta_abierta, inicio > now() AS no_empezo
-          FROM eventos WHERE id = ${eventoId}::uuid`;
+          FROM eventos WHERE id = ${eventoId}::uuid
+          FOR KEY SHARE`;
         if (!evento || evento.estado === EstadoEvento.BORRADOR) {
           throw new NotFoundException('Evento no encontrado');
         }

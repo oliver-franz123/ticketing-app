@@ -94,13 +94,13 @@ export default function DetalleEvento() {
                   </li>
                 ))}
               </ul>
-              {evento.estado === 'PUBLICADO' ? (
+              {evento.estado === 'PUBLICADO' && Date.parse(evento.inicio) > Date.now() ? (
                 <Link href={`/eventos/${evento.id}/asientos`} className="boton ancho grande">
                   Elegir asientos
                 </Link>
               ) : (
                 <p className="mensaje aviso">
-                  {evento.estado === 'CANCELADO' ? 'Este evento se canceló.' : 'Este evento ya terminó.'}
+                  {evento.estado === 'CANCELADO' ? 'Este evento se canceló.' : 'La venta cerró: el evento ya empezó.'}
                 </p>
               )}
             </aside>

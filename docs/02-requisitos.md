@@ -28,6 +28,8 @@ Notación: **RF** funcional · **RNF** no funcional · **RN** regla de negocio. 
 | RF-23 | Publicar el evento. Las filas `asientos` se generan **al crear** el evento (en la misma transacción, todas LIBRE). Al publicar (`PATCH /eventos/:id/publicar`, BORRADOR → PUBLICADO sin vuelta atrás), el mapa queda congelado y ya no se puede editar: el congelamiento es **por estado**, así que todo endpoint que edite zonas o asientos tiene que exigir `estado = 'BORRADOR'`. | M |
 | RF-24 | Ver el resumen de ventas: vendidos, reservados, libres y recaudación. | S |
 | RF-25 | Agregar una descripción y hasta 9 fotos al evento; la primera es la portada. Las fotos se pueden cambiar después de publicar (ADR-0019). | S |
+| RF-26 | Cancelar un evento publicado que todavía no empezó. Deja de venderse, las reservas pendientes quedan CANCELADAS y las compras se conservan; el reembolso es manual (ADR-0020). | S |
+| RF-27 | Eliminar un evento que nunca tuvo órdenes, con sus asientos y fotos (ADR-0020). | S |
 
 ### Compra
 | ID | Requisito | Prior. |

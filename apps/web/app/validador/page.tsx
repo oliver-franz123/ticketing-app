@@ -23,7 +23,7 @@ const TEXTO: Record<Resultado['resultado'], { titulo: string; detalle: string; i
 export default function Validador() {
   const sesion = useSesion();
   const [ciudad, setCiudad] = useState('cochabamba');
-  const { eventos, error: errorEventos } = useEventos(ciudad);
+  const { eventos, error: errorEventos } = useEventos(ciudad, true);
   const [eventoId, setEventoId] = useState('');
   const [qr, setQr] = useState('');
   const [resultado, setResultado] = useState<Resultado | null>(null);
