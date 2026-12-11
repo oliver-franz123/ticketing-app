@@ -868,6 +868,10 @@ button.asiento.libre:hover {
   margin: 0;
 }
 
+.resumen > .mensaje {
+  margin-bottom: var(--e-3);
+}
+
 @media (min-width: 640px) {
   .resumen {
     margin-inline: 0;
@@ -1281,14 +1285,32 @@ fieldset.tarjeta {
 
 /* ---------- Detalle del evento y fotos ---------- */
 
+/* Alto fijo: pasar de un afiche vertical a una foto horizontal no mueve la página. */
 .galeria-principal {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 480px;
-  object-fit: cover;
+  position: relative;
+  height: clamp(320px, 70vh, 640px);
+  overflow: hidden;
   background: var(--c-fondo-alt);
   border-radius: var(--r-md);
+}
+
+.galeria-principal img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Entera, sin recortar: los afiches llevan la fecha y los artistas en los bordes. */
+.galeria-foto {
+  object-fit: contain;
+}
+
+/* La misma foto desenfocada rellena los costados. La escala esconde el borde del filtro. */
+.galeria-fondo {
+  object-fit: cover;
+  filter: blur(24px) brightness(0.6);
+  transform: scale(1.15);
 }
 
 .galeria-tira {

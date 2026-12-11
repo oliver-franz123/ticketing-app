@@ -122,12 +122,17 @@ function Galeria({ titulo, imagenes }: { titulo: string; imagenes: Imagen[] }) {
 
   return (
     <div className="galeria">
-      <img
-        className="galeria-principal"
-        src={usarRespaldo ? portadaDe(titulo) : imagen.grande}
-        alt={usarRespaldo ? '' : `${titulo}, foto ${actual + 1} de ${imagenes.length}`}
-        onError={() => imagen && setFallidas((prev) => new Set(prev).add(imagen.id))}
-      />
+      <div className="galeria-principal">
+        <img className="galeria-fondo" src={usarRespaldo ? portadaDe(titulo) : imagen.miniatura} alt="" />
+        <img
+          // Con otra key, al cambiar de foto no queda la anterior sobre el fondo nuevo.
+          key={imagen?.id}
+          className="galeria-foto"
+          src={usarRespaldo ? portadaDe(titulo) : imagen.grande}
+          alt={usarRespaldo ? '' : `${titulo}, foto ${actual + 1} de ${imagenes.length}`}
+          onError={() => imagen && setFallidas((prev) => new Set(prev).add(imagen.id))}
+        />
+      </div>
       {imagenes.length > 1 && (
         <div className="galeria-tira">
           {imagenes.map((i, n) => (

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ErrorApi, uuid } from '../../../../lib/api';
-import { formatearMonto } from '../../../../lib/formato';
+import { formatearFecha, formatearMonto } from '../../../../lib/formato';
 import { IconoFlecha } from '../../../iconos';
 import { useSesion } from '../../../../lib/sesion';
 
@@ -14,6 +14,8 @@ type Mapa = {
   zonas: { id: string; nombre: string; precioCentavos: number }[];
   asientos: Asiento[];
 };
+
+type Evento = { inicio: string; ventaInicio: string };
 
 const MAX_ASIENTOS = 6; // límite por orden (doc 02)
 const REFRESCO_MS = 5000; // sin WebSocket en la demo: polling (doc 05 §3, respaldo)
@@ -28,6 +30,7 @@ export default function MapaEvento() {
   const router = useRouter();
   const sesion = useSesion();
   const [mapa, setMapa] = useState<Mapa | null>(null);
+  const [evento, setEvento] = useState<Evento | null>(null);
   const [elegidos, setElegidos] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [reservando, setReservando] = useState(false);
@@ -50,6 +53,11 @@ export default function MapaEvento() {
     return () => clearInterval(t);
   }, [cargar]);
 
+  // Solo para avisar antes de elegir. Si falla no importa: la API decide al reservar.
+  useEffect(() => {
+    api<Evento>(`/eventos/${id}`).then(setEvento, () => {});
+  }, [id]);
+
   const filas = useMemo(() => {
     const porFila = new Map<string, Asiento[]>();
     for (const a of mapa?.asientos ?? []) porFila.set(a.fila, [...(porFila.get(a.fila) ?? []), a]);
@@ -65,6 +73,15 @@ export default function MapaEvento() {
     const asiento = mapa?.asientos.find((x) => x.id === a);
     return s + (asiento ? (precio.get(asiento.zonaId) ?? 0) : 0);
   }, 0);
+
+  // Se recalcula con cada refresco del mapa: al llegar la hora, el botón aparece solo.
+  const ventaCerrada = !evento
+    ? null
+    : Date.parse(evento.ventaInicio) > Date.now()
+      ? `La venta abre el ${formatearFecha(evento.ventaInicio)}`
+      : Date.parse(evento.inicio) <= Date.now()
+        ? 'La venta cerró: el evento ya empezó.'
+        : null;
 
   function alternar(a: Asiento) {
     setError(null);
@@ -143,17 +160,12 @@ export default function MapaEvento() {
         </li>
       </ul>
 
-      {error && (
+      {error && !mapa && (
         <div className="mensaje error" role="alert">
-          {error}
-          {!mapa && (
-            <>
-              {' '}
-              <button type="button" className="enlace" onClick={cargar}>
-                Reintentar
-              </button>
-            </>
-          )}
+          {error}{' '}
+          <button type="button" className="enlace" onClick={cargar}>
+            Reintentar
+          </button>
         </div>
       )}
 
@@ -213,6 +225,12 @@ export default function MapaEvento() {
       )}
 
       <div className="resumen">
+        {/* Junto al botón: arriba del mapa quedaba fuera de la pantalla y parecía que no pasaba nada. */}
+        {error && mapa && (
+          <p className="mensaje error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="resumen-interior">
           <div className="resumen-texto" aria-live="polite">
             <span className="suave">
@@ -222,7 +240,9 @@ export default function MapaEvento() {
             </span>
             <strong className="resumen-total">{formatearMonto(total)}</strong>
           </div>
-          {sesion === null ? (
+          {ventaCerrada ? (
+            <p className="mensaje aviso">{ventaCerrada}</p>
+          ) : sesion === null ? (
             <Link className="boton" href="/login">
               Ingresa para reservar
             </Link>
